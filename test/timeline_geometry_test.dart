@@ -134,5 +134,28 @@ void main() {
       expect(geometry.currentPage.start, DateTime(2026, 1));
       expect(geometry.pages[2].end, DateTime(2026, 2 + 1));
     });
+
+    test('fromPages keeps cached range when current page moves inside it', () {
+      final pages = <TimelinePage>[
+        TimelineGeometry.pageFor(CalendarViewMode.day, DateTime(2026, 3, 23)),
+        TimelineGeometry.pageFor(CalendarViewMode.day, DateTime(2026, 3, 24)),
+        TimelineGeometry.pageFor(CalendarViewMode.day, DateTime(2026, 3, 25)),
+        TimelineGeometry.pageFor(CalendarViewMode.day, DateTime(2026, 3, 26)),
+      ];
+
+      final geometry = TimelineGeometry.fromPages(
+        CalendarViewMode.day,
+        pages,
+        2,
+      );
+
+      expect(geometry.start, DateTime(2026, 3, 23));
+      expect(geometry.end, DateTime(2026, 3, 27));
+      expect(geometry.currentPage.start, DateTime(2026, 3, 25));
+      expect(
+        geometry.currentPrimarySegments.single.start,
+        DateTime(2026, 3, 25),
+      );
+    });
   });
 }

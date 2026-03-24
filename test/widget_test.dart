@@ -42,8 +42,9 @@ void main() {
   });
 
   test('controller shifts anchor by buffered pages for repagination', () async {
+    final repository = _FakeCalendarRepository();
     final controller = CalendarController(
-      repository: _FakeCalendarRepository(),
+      repository: repository,
       preferencesStore: _FakeCalendarPreferencesStore(
         viewMode: CalendarViewMode.day,
         anchorDate: DateTime(2026, 3, 24),
@@ -59,13 +60,61 @@ void main() {
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
+    expect(controller.state.pages, hasLength(3));
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 26));
+    expect(controller.state.pages, hasLength(4));
 
     controller.shiftAnchorByPages(-1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
+    expect(controller.state.pages, hasLength(4));
+
+    controller.shiftAnchorByPages(-1);
+    expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
+    expect(controller.state.pages, hasLength(4));
+
+    await controller.syncVisibleRange();
+    expect(repository.lastSyncStart, DateTime(2026, 3, 23));
+    expect(repository.lastSyncEnd, DateTime(2026, 3, 26));
   });
+
+  test(
+    'scroll-driven cache grows at the edges but not when returning inside cache',
+    () async {
+      final controller = CalendarController(
+        repository: _FakeCalendarRepository(),
+        preferencesStore: _FakeCalendarPreferencesStore(
+          viewMode: CalendarViewMode.day,
+          anchorDate: DateTime(2026, 3, 24),
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      await Future<void>.delayed(Duration.zero);
+
+      final rightEdgeUpdate = controller.ensurePageForDate(
+        DateTime(2026, 3, 25, 12),
+      );
+      expect(rightEdgeUpdate.pagesChanged, isTrue);
+      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
+      expect(controller.state.pages, hasLength(4));
+
+      final returnUpdate = controller.ensurePageForDate(
+        DateTime(2026, 3, 24, 12),
+      );
+      expect(returnUpdate.pagesChanged, isFalse);
+      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
+      expect(controller.state.pages, hasLength(4));
+
+      final leftEdgeUpdate = controller.ensurePageForDate(
+        DateTime(2026, 3, 23, 12),
+      );
+      expect(leftEdgeUpdate.pagesChanged, isTrue);
+      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 23));
+      expect(controller.state.pages, hasLength(5));
+    },
+  );
 }
 
 class _FakeCalendarPreferencesStore extends CalendarPreferencesStore {
@@ -102,6 +151,8 @@ class _FakeCalendarRepository implements CalendarRepository {
   final _tasksController = StreamController<List<CalendarTask>>.broadcast();
   final _sourcesController =
       StreamController<List<CalendarSyncSource>>.broadcast();
+  DateTime? lastSyncStart;
+  DateTime? lastSyncEnd;
 
   _FakeCalendarRepository() {
     final now = DateTime(2026, 3, 24, 9);
@@ -143,7 +194,10 @@ class _FakeCalendarRepository implements CalendarRepository {
   Future<void> setSourceEnabled(String sourceName, bool enabled) async {}
 
   @override
-  Future<void> syncRange(DateTime rangeStart, DateTime rangeEnd) async {}
+  Future<void> syncRange(DateTime rangeStart, DateTime rangeEnd) async {
+    lastSyncStart = rangeStart;
+    lastSyncEnd = rangeEnd;
+  }
 
   @override
   Stream<List<CalendarSyncSource>> watchSyncSources() {

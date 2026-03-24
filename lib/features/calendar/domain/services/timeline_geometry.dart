@@ -18,11 +18,13 @@ class HeaderSegment {
 
 class TimelinePage {
   const TimelinePage({
+    required this.anchor,
     required this.start,
     required this.end,
     required this.label,
   });
 
+  final DateTime anchor;
   final DateTime start;
   final DateTime end;
   final String label;
@@ -93,11 +95,19 @@ class TimelineGeometry {
   }
 
   static TimelineGeometry fromAnchor(CalendarViewMode mode, DateTime anchor) {
-    final previousPage = _pageFor(mode, _moveAnchorBackward(mode, anchor));
-    final currentPage = _pageFor(mode, anchor);
-    final nextPage = _pageFor(mode, _moveAnchorForward(mode, anchor));
-    final start = previousPage.start;
-    final end = nextPage.end;
+    return fromPages(mode, initialPagesForAnchor(mode, anchor), 1);
+  }
+
+  static TimelineGeometry fromPages(
+    CalendarViewMode mode,
+    List<TimelinePage> pages,
+    int currentPageIndex,
+  ) {
+    assert(pages.isNotEmpty);
+    assert(currentPageIndex >= 0 && currentPageIndex < pages.length);
+    final start = pages.first.start;
+    final end = pages.last.end;
+    final currentPage = pages[currentPageIndex];
     switch (mode) {
       case CalendarViewMode.hours:
         return _build(
@@ -120,7 +130,8 @@ class TimelineGeometry {
             const Duration(minutes: 15),
             DateFormat('HH:mm'),
           ),
-          pages: [previousPage, currentPage, nextPage],
+          pages: pages,
+          currentPageIndex: currentPageIndex,
         );
       case CalendarViewMode.day:
         return _build(
@@ -143,7 +154,8 @@ class TimelineGeometry {
             const Duration(hours: 1),
             DateFormat('HH:mm'),
           ),
-          pages: [previousPage, currentPage, nextPage],
+          pages: pages,
+          currentPageIndex: currentPageIndex,
         );
       case CalendarViewMode.week:
         return _build(
@@ -166,7 +178,8 @@ class TimelineGeometry {
             const Duration(days: 1),
             DateFormat('d'),
           ),
-          pages: [previousPage, currentPage, nextPage],
+          pages: pages,
+          currentPageIndex: currentPageIndex,
         );
       case CalendarViewMode.month:
         return _build(
@@ -189,7 +202,8 @@ class TimelineGeometry {
             const Duration(days: 1),
             DateFormat('d'),
           ),
-          pages: [previousPage, currentPage, nextPage],
+          pages: pages,
+          currentPageIndex: currentPageIndex,
         );
       case CalendarViewMode.year:
         return _build(
@@ -212,9 +226,20 @@ class TimelineGeometry {
             16,
             23,
           ]),
-          pages: [previousPage, currentPage, nextPage],
+          pages: pages,
+          currentPageIndex: currentPageIndex,
         );
     }
+  }
+
+  static List<TimelinePage> initialPagesForAnchor(
+    CalendarViewMode mode,
+    DateTime anchor,
+  ) {
+    final previousPage = pageFor(mode, moveAnchorBackwardForMode(mode, anchor));
+    final currentPage = pageFor(mode, anchor);
+    final nextPage = pageFor(mode, moveAnchorForwardForMode(mode, anchor));
+    return [previousPage, currentPage, nextPage];
   }
 
   static TimelineGeometry _build({
@@ -229,6 +254,7 @@ class TimelineGeometry {
     required List<HeaderSegment> currentPrimarySegments,
     required List<HeaderSegment> secondarySegments,
     required List<TimelinePage> pages,
+    required int currentPageIndex,
   }) {
     return TimelineGeometry(
       mode: mode,
@@ -242,16 +268,17 @@ class TimelineGeometry {
       currentPrimarySegments: currentPrimarySegments,
       secondarySegments: secondarySegments,
       pages: pages,
-      currentPageIndex: 1,
+      currentPageIndex: currentPageIndex,
     );
   }
 
-  static TimelinePage _pageFor(CalendarViewMode mode, DateTime anchor) {
+  static TimelinePage pageFor(CalendarViewMode mode, DateTime anchor) {
     switch (mode) {
       case CalendarViewMode.hours:
         final start = anchor.startOfHour.subtract(const Duration(hours: 2));
         final end = start.add(const Duration(hours: 6));
         return TimelinePage(
+          anchor: anchor.startOfHour,
           start: start,
           end: end,
           label:
@@ -261,6 +288,7 @@ class TimelineGeometry {
         final start = anchor.startOfDay;
         final end = start.add(const Duration(days: 1));
         return TimelinePage(
+          anchor: start,
           start: start,
           end: end,
           label: DateFormat('EEEE, MMMM d').format(start),
@@ -269,6 +297,7 @@ class TimelineGeometry {
         final start = anchor.startOfWeek;
         final end = start.add(const Duration(days: 7));
         return TimelinePage(
+          anchor: start,
           start: start,
           end: end,
           label:
@@ -278,6 +307,7 @@ class TimelineGeometry {
         final start = anchor.startOfMonth;
         final end = DateTime(anchor.year, anchor.month + 1);
         return TimelinePage(
+          anchor: start,
           start: start,
           end: end,
           label: DateFormat('MMMM y').format(start),
@@ -286,6 +316,7 @@ class TimelineGeometry {
         final start = anchor.startOfYear;
         final end = DateTime(anchor.year + 1);
         return TimelinePage(
+          anchor: start,
           start: start,
           end: end,
           label: DateFormat('y').format(start),
@@ -293,7 +324,10 @@ class TimelineGeometry {
     }
   }
 
-  static DateTime _moveAnchorForward(CalendarViewMode mode, DateTime anchor) {
+  static DateTime moveAnchorForwardForMode(
+    CalendarViewMode mode,
+    DateTime anchor,
+  ) {
     switch (mode) {
       case CalendarViewMode.hours:
         return anchor.add(const Duration(hours: 6));
@@ -308,7 +342,10 @@ class TimelineGeometry {
     }
   }
 
-  static DateTime _moveAnchorBackward(CalendarViewMode mode, DateTime anchor) {
+  static DateTime moveAnchorBackwardForMode(
+    CalendarViewMode mode,
+    DateTime anchor,
+  ) {
     switch (mode) {
       case CalendarViewMode.hours:
         return anchor.subtract(const Duration(hours: 6));
@@ -419,11 +456,11 @@ class TimelineGeometry {
   }
 
   DateTime moveAnchorForward(DateTime anchor) {
-    return _moveAnchorForward(mode, anchor);
+    return moveAnchorForwardForMode(mode, anchor);
   }
 
   DateTime moveAnchorBackward(DateTime anchor) {
-    return _moveAnchorBackward(mode, anchor);
+    return moveAnchorBackwardForMode(mode, anchor);
   }
 
   double minimumWidthForDuration(Duration duration) {

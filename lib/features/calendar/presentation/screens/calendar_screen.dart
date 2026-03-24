@@ -147,21 +147,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final centerDate = geometry.dateTimeForOffset(
       centerOffset / _latestHorizontalScale,
     );
-    if (centerDate.isBefore(geometry.currentPage.start)) {
-      _reanchorAround(centerDate, -1);
-      return;
-    }
-    if (!centerDate.isBefore(geometry.currentPage.end)) {
-      _reanchorAround(centerDate, 1);
+    final update = ref
+        .read(calendarControllerProvider.notifier)
+        .ensurePageForDate(centerDate);
+    if (update.pagesChanged) {
+      _restoreViewportAround(centerDate);
     }
   }
 
-  void _reanchorAround(DateTime preservedCenterDate, int direction) {
+  void _restoreViewportAround(DateTime preservedCenterDate) {
     if (_reanchoringHorizontally) {
       return;
     }
     _reanchoringHorizontally = true;
-    ref.read(calendarControllerProvider.notifier).shiftAnchorByPages(direction);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -956,7 +954,7 @@ class _HeaderPainter extends CustomPainter {
       canvas.drawLine(Offset(dx, 32), Offset(dx, size.height), primaryPaint);
     }
 
-    for (final segment in geometry.currentPrimarySegments) {
+    for (final segment in geometry.primarySegments) {
       final dx = geometry.positionOf(segment.start) * horizontalScale;
       canvas.drawLine(Offset(dx, 0), Offset(dx, 32), primaryPaint);
       primaryText.text = TextSpan(

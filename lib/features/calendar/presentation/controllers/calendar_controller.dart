@@ -14,25 +14,43 @@ import 'package:task_manager_app/features/calendar/domain/services/timeline_geom
 class CalendarScreenState {
   const CalendarScreenState({
     required this.viewport,
+    required this.pages,
+    required this.currentPageIndex,
     required this.ready,
     this.syncInProgress = false,
   });
 
   final CalendarViewportState viewport;
+  final List<TimelinePage> pages;
+  final int currentPageIndex;
   final bool ready;
   final bool syncInProgress;
 
   CalendarScreenState copyWith({
     CalendarViewportState? viewport,
+    List<TimelinePage>? pages,
+    int? currentPageIndex,
     bool? ready,
     bool? syncInProgress,
   }) {
     return CalendarScreenState(
       viewport: viewport ?? this.viewport,
+      pages: pages ?? this.pages,
+      currentPageIndex: currentPageIndex ?? this.currentPageIndex,
       ready: ready ?? this.ready,
       syncInProgress: syncInProgress ?? this.syncInProgress,
     );
   }
+}
+
+class PageCacheUpdate {
+  const PageCacheUpdate({
+    required this.pagesChanged,
+    required this.currentPageIndex,
+  });
+
+  final bool pagesChanged;
+  final int currentPageIndex;
 }
 
 final recurrenceExpanderProvider = Provider(
@@ -60,10 +78,13 @@ final timelineGeometryProvider = Provider<TimelineGeometry>((ref) {
   final viewMode = ref.watch(
     calendarControllerProvider.select((state) => state.viewport.viewMode),
   );
-  final anchorDate = ref.watch(
-    calendarControllerProvider.select((state) => state.viewport.anchorDate),
+  final pages = ref.watch(
+    calendarControllerProvider.select((state) => state.pages),
   );
-  return TimelineGeometry.fromAnchor(viewMode, anchorDate);
+  final currentPageIndex = ref.watch(
+    calendarControllerProvider.select((state) => state.currentPageIndex),
+  );
+  return TimelineGeometry.fromPages(viewMode, pages, currentPageIndex);
 });
 
 final visibleOccurrencesProvider =
@@ -92,6 +113,11 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
              viewMode: CalendarViewMode.week,
              anchorDate: DateTime.now(),
            ),
+           pages: TimelineGeometry.initialPagesForAnchor(
+             CalendarViewMode.week,
+             DateTime.now(),
+           ),
+           currentPageIndex: 1,
            ready: false,
          ),
        ) {
@@ -104,7 +130,15 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
 
   Future<void> _hydrate() async {
     final saved = await _preferencesStore.load();
-    state = state.copyWith(viewport: saved, ready: true);
+    state = state.copyWith(
+      viewport: saved,
+      pages: TimelineGeometry.initialPagesForAnchor(
+        saved.viewMode,
+        saved.anchorDate,
+      ),
+      currentPageIndex: 1,
+      ready: true,
+    );
     await _repository.seedDemoData();
   }
 
@@ -116,61 +150,109 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   }
 
   void setViewMode(CalendarViewMode mode) {
-    state = state.copyWith(viewport: state.viewport.copyWith(viewMode: mode));
+    final anchorDate = state.viewport.anchorDate;
+    state = state.copyWith(
+      viewport: state.viewport.copyWith(viewMode: mode, anchorDate: anchorDate),
+      pages: TimelineGeometry.initialPagesForAnchor(mode, anchorDate),
+      currentPageIndex: 1,
+    );
     _persist();
   }
 
   void goToToday() {
+    final anchorDate = DateTime.now();
     state = state.copyWith(
-      viewport: state.viewport.copyWith(anchorDate: DateTime.now()),
+      viewport: state.viewport.copyWith(anchorDate: anchorDate),
+      pages: TimelineGeometry.initialPagesForAnchor(
+        state.viewport.viewMode,
+        anchorDate,
+      ),
+      currentPageIndex: 1,
     );
     _persist();
   }
 
   void goForward() {
-    final geometry = TimelineGeometry.fromAnchor(
-      state.viewport.viewMode,
-      state.viewport.anchorDate,
-    );
-    state = state.copyWith(
-      viewport: state.viewport.copyWith(
-        anchorDate: geometry.moveAnchorForward(state.viewport.anchorDate),
-      ),
-    );
-    _persist();
+    moveCurrentPageBy(1);
   }
 
   void goBackward() {
-    final geometry = TimelineGeometry.fromAnchor(
-      state.viewport.viewMode,
-      state.viewport.anchorDate,
-    );
-    state = state.copyWith(
-      viewport: state.viewport.copyWith(
-        anchorDate: geometry.moveAnchorBackward(state.viewport.anchorDate),
-      ),
-    );
-    _persist();
+    moveCurrentPageBy(-1);
   }
 
   void shiftAnchorByPages(int delta) {
+    moveCurrentPageBy(delta);
+  }
+
+  void moveCurrentPageBy(int delta) {
     if (delta == 0) {
       return;
     }
-    final geometry = TimelineGeometry.fromAnchor(
-      state.viewport.viewMode,
-      state.viewport.anchorDate,
-    );
-    var anchorDate = state.viewport.anchorDate;
+    var pages = List<TimelinePage>.of(state.pages);
+    var currentPageIndex = state.currentPageIndex;
+    final mode = state.viewport.viewMode;
     for (var index = 0; index < delta.abs(); index++) {
-      anchorDate = delta.isNegative
-          ? geometry.moveAnchorBackward(anchorDate)
-          : geometry.moveAnchorForward(anchorDate);
+      if (delta.isNegative) {
+        if (currentPageIndex == 0) {
+          pages = [_previousPageFor(pages.first, mode), ...pages];
+        } else {
+          currentPageIndex -= 1;
+          continue;
+        }
+      } else {
+        if (currentPageIndex == pages.length - 1) {
+          pages = [...pages, _nextPageFor(pages.last, mode)];
+        }
+        currentPageIndex += 1;
+      }
     }
-    state = state.copyWith(
-      viewport: state.viewport.copyWith(anchorDate: anchorDate),
+    _setPageCacheState(
+      pages: pages,
+      currentPageIndex: currentPageIndex,
+      persistImmediately: true,
     );
-    _persist();
+  }
+
+  PageCacheUpdate ensurePageForDate(DateTime date) {
+    var pages = List<TimelinePage>.of(state.pages);
+    final mode = state.viewport.viewMode;
+    var pagesChanged = false;
+
+    while (date.isBefore(pages.first.start)) {
+      pages = [_previousPageFor(pages.first, mode), ...pages];
+      pagesChanged = true;
+    }
+
+    while (!date.isBefore(pages.last.end)) {
+      pages = [...pages, _nextPageFor(pages.last, mode)];
+      pagesChanged = true;
+    }
+
+    final edgePageIndex = _indexOfPageContaining(pages, date);
+    if (edgePageIndex == 0) {
+      pages = [_previousPageFor(pages.first, mode), ...pages];
+      pagesChanged = true;
+    }
+    if (edgePageIndex == pages.length - 1) {
+      pages = [...pages, _nextPageFor(pages.last, mode)];
+      pagesChanged = true;
+    }
+
+    final targetPageIndex =
+        _indexOfPageContaining(pages, date) ?? state.currentPageIndex;
+    if (pagesChanged || targetPageIndex != state.currentPageIndex) {
+      _setPageCacheState(
+        pages: pages,
+        currentPageIndex: targetPageIndex,
+        persistImmediately: false,
+      );
+      _scheduleOffsetPersist();
+    }
+
+    return PageCacheUpdate(
+      pagesChanged: pagesChanged,
+      currentPageIndex: targetPageIndex,
+    );
   }
 
   void updateScrollOffsets({double? horizontalOffset, double? verticalOffset}) {
@@ -184,16 +266,61 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   }
 
   Future<void> syncVisibleRange() async {
-    final geometry = TimelineGeometry.fromAnchor(
-      state.viewport.viewMode,
-      state.viewport.anchorDate,
-    );
+    final startIndex = state.currentPageIndex > 0
+        ? state.currentPageIndex - 1
+        : 0;
+    final endIndex = state.currentPageIndex < state.pages.length - 1
+        ? state.currentPageIndex + 1
+        : state.pages.length - 1;
     state = state.copyWith(syncInProgress: true);
     try {
-      await _repository.syncRange(geometry.start, geometry.end);
+      await _repository.syncRange(
+        state.pages[startIndex].start,
+        state.pages[endIndex].end,
+      );
     } finally {
       state = state.copyWith(syncInProgress: false);
     }
+  }
+
+  void _setPageCacheState({
+    required List<TimelinePage> pages,
+    required int currentPageIndex,
+    required bool persistImmediately,
+  }) {
+    final currentPage = pages[currentPageIndex];
+    state = state.copyWith(
+      viewport: state.viewport.copyWith(anchorDate: currentPage.anchor),
+      pages: pages,
+      currentPageIndex: currentPageIndex,
+    );
+    if (persistImmediately) {
+      _persist();
+    }
+  }
+
+  TimelinePage _previousPageFor(TimelinePage page, CalendarViewMode mode) {
+    return TimelineGeometry.pageFor(
+      mode,
+      TimelineGeometry.moveAnchorBackwardForMode(mode, page.anchor),
+    );
+  }
+
+  TimelinePage _nextPageFor(TimelinePage page, CalendarViewMode mode) {
+    return TimelineGeometry.pageFor(
+      mode,
+      TimelineGeometry.moveAnchorForwardForMode(mode, page.anchor),
+    );
+  }
+
+  int? _indexOfPageContaining(List<TimelinePage> pages, DateTime date) {
+    for (var index = 0; index < pages.length; index++) {
+      final page = pages[index];
+      if (!date.isBefore(page.start) && date.isBefore(page.end)) {
+        return index;
+      }
+    }
+    return null;
   }
 
   @override
