@@ -290,148 +290,160 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           dragDevices: PointerDeviceKind.values.toSet(),
                         ),
                         child: Scrollbar(
-                          controller: _bodyVerticalController,
+                          controller: _bodyHorizontalController,
+                          notificationPredicate: (notification) =>
+                              notification.metrics.axis == Axis.horizontal,
                           thumbVisibility: true,
                           child: SingleChildScrollView(
-                            controller: _bodyVerticalController,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Scrollbar(
-                              controller: _bodyHorizontalController,
-                              notificationPredicate: (notification) =>
-                                  notification.metrics.axis == Axis.horizontal,
-                              thumbVisibility: true,
-                              child: SingleChildScrollView(
-                                controller: _bodyHorizontalController,
-                                scrollDirection: Axis.horizontal,
-                                child: SizedBox(
-                                  width: timelineWidth,
-                                  height: contentHeight,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTapUp: (details) {
-                                      _createTask(
-                                        context,
-                                        geometry: geometry,
-                                        tapDx: details.localPosition.dx,
-                                        repository: repository,
-                                        horizontalScale: horizontalScale,
-                                      );
-                                    },
-                                    child: Stack(
-                                      children: [
-                                        Positioned.fill(
-                                          child: CustomPaint(
-                                            painter: _TimelineGridPainter(
-                                              geometry: geometry,
-                                              laneCount: laneCount,
-                                              topInset: topInset,
-                                              rowHeight: effectiveRowHeight,
-                                              rowGap: _rowGap,
-                                              horizontalScale: horizontalScale,
-                                            ),
-                                          ),
-                                        ),
-                                        if (DateTime.now().isAfter(
-                                              geometry.start,
-                                            ) &&
-                                            DateTime.now().isBefore(
-                                              geometry.end,
-                                            ))
-                                          Positioned(
-                                            left:
-                                                geometry.positionOf(
-                                                      DateTime.now(),
-                                                    ) *
-                                                    horizontalScale -
-                                                0.5,
-                                            top: 0,
-                                            bottom: 0,
-                                            child: IgnorePointer(
-                                              child: Column(
-                                                children: [
-                                                  Container(
-                                                    width: 10,
-                                                    height: 10,
-                                                    margin:
-                                                        const EdgeInsets.only(
-                                                          top: 6,
-                                                        ),
-                                                    decoration:
-                                                        const BoxDecoration(
-                                                          color: AppTheme
-                                                              .accentRed,
-                                                          shape:
-                                                              BoxShape.circle,
-                                                        ),
-                                                  ),
-                                                  Expanded(
-                                                    child: Container(
-                                                      width: 1,
-                                                      color: AppTheme.accentRed,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ...positioned.map((item) {
-                                          final left =
-                                              item.left * horizontalScale;
-                                          return Positioned(
-                                            left: left,
-                                            top:
-                                                topInset +
-                                                item.lane *
-                                                    (effectiveRowHeight +
-                                                        _rowGap),
-                                            width: math.min(
-                                              item.width * horizontalScale,
-                                              timelineWidth - left,
-                                            ),
-                                            height: effectiveRowHeight,
-                                            child: _TimelineTaskCard(
-                                              occurrence: item.occurrence,
-                                              onTap: () => _editTask(
-                                                context,
-                                                occurrence: item.occurrence,
-                                                repository: repository,
-                                              ),
-                                              onDelete: () =>
-                                                  repository.deleteTask(
-                                                    item.occurrence.task,
-                                                  ),
-                                              onMove: (dx) => _moveOccurrence(
-                                                item.occurrence,
-                                                geometry,
-                                                dx,
-                                                repository,
+                            controller: _bodyHorizontalController,
+                            scrollDirection: Axis.horizontal,
+                            child: SizedBox(
+                              width: timelineWidth,
+                              child: Scrollbar(
+                                controller: _bodyVerticalController,
+                                scrollbarOrientation:
+                                    ScrollbarOrientation.right,
+                                thumbVisibility: true,
+                                child: SingleChildScrollView(
+                                  controller: _bodyVerticalController,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    0,
+                                    16,
+                                    0,
+                                    24,
+                                  ),
+                                  child: SizedBox(
+                                    width: timelineWidth,
+                                    height: contentHeight,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapUp: (details) {
+                                        _createTask(
+                                          context,
+                                          geometry: geometry,
+                                          tapDx: details.localPosition.dx,
+                                          repository: repository,
+                                          horizontalScale: horizontalScale,
+                                        );
+                                      },
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
+                                            child: CustomPaint(
+                                              painter: _TimelineGridPainter(
+                                                geometry: geometry,
+                                                laneCount: laneCount,
+                                                topInset: topInset,
+                                                rowHeight: effectiveRowHeight,
+                                                rowGap: _rowGap,
                                                 horizontalScale:
                                                     horizontalScale,
                                               ),
-                                              onResizeStart: (dx) =>
-                                                  _resizeOccurrence(
-                                                    item.occurrence,
-                                                    geometry,
-                                                    dx,
-                                                    repository,
-                                                    resizeStart: true,
-                                                    horizontalScale:
-                                                        horizontalScale,
-                                                  ),
-                                              onResizeEnd: (dx) =>
-                                                  _resizeOccurrence(
-                                                    item.occurrence,
-                                                    geometry,
-                                                    dx,
-                                                    repository,
-                                                    resizeStart: false,
-                                                    horizontalScale:
-                                                        horizontalScale,
-                                                  ),
                                             ),
-                                          );
-                                        }),
-                                      ],
+                                          ),
+                                          if (DateTime.now().isAfter(
+                                                geometry.start,
+                                              ) &&
+                                              DateTime.now().isBefore(
+                                                geometry.end,
+                                              ))
+                                            Positioned(
+                                              left:
+                                                  geometry.positionOf(
+                                                        DateTime.now(),
+                                                      ) *
+                                                      horizontalScale -
+                                                  0.5,
+                                              top: 0,
+                                              bottom: 0,
+                                              child: IgnorePointer(
+                                                child: Column(
+                                                  children: [
+                                                    Container(
+                                                      width: 10,
+                                                      height: 10,
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            top: 6,
+                                                          ),
+                                                      decoration:
+                                                          const BoxDecoration(
+                                                            color: AppTheme
+                                                                .accentRed,
+                                                            shape:
+                                                                BoxShape.circle,
+                                                          ),
+                                                    ),
+                                                    Expanded(
+                                                      child: Container(
+                                                        width: 1,
+                                                        color:
+                                                            AppTheme.accentRed,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ...positioned.map((item) {
+                                            final left =
+                                                item.left * horizontalScale;
+                                            return Positioned(
+                                              left: left,
+                                              top:
+                                                  topInset +
+                                                  item.lane *
+                                                      (effectiveRowHeight +
+                                                          _rowGap),
+                                              width: math.min(
+                                                item.width * horizontalScale,
+                                                timelineWidth - left,
+                                              ),
+                                              height: effectiveRowHeight,
+                                              child: _TimelineTaskCard(
+                                                occurrence: item.occurrence,
+                                                onTap: () => _editTask(
+                                                  context,
+                                                  occurrence: item.occurrence,
+                                                  repository: repository,
+                                                ),
+                                                onDelete: () =>
+                                                    repository.deleteTask(
+                                                      item.occurrence.task,
+                                                    ),
+                                                onMove: (dx) => _moveOccurrence(
+                                                  item.occurrence,
+                                                  geometry,
+                                                  dx,
+                                                  repository,
+                                                  horizontalScale:
+                                                      horizontalScale,
+                                                ),
+                                                onResizeStart: (dx) =>
+                                                    _resizeOccurrence(
+                                                      item.occurrence,
+                                                      geometry,
+                                                      dx,
+                                                      repository,
+                                                      resizeStart: true,
+                                                      horizontalScale:
+                                                          horizontalScale,
+                                                    ),
+                                                onResizeEnd: (dx) =>
+                                                    _resizeOccurrence(
+                                                      item.occurrence,
+                                                      geometry,
+                                                      dx,
+                                                      repository,
+                                                      resizeStart: false,
+                                                      horizontalScale:
+                                                          horizontalScale,
+                                                    ),
+                                              ),
+                                            );
+                                          }),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
