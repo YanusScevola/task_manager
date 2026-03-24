@@ -581,7 +581,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                         DateTime.now(),
                                                       ) *
                                                       horizontalScale -
-                                                  0.5,
+                                                  5,
                                               top: 0,
                                               bottom: 0,
                                               child: IgnorePointer(
