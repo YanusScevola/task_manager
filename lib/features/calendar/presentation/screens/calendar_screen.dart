@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 import 'package:task_manager_app/core/theme/app_theme.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_occurrence.dart';
@@ -30,7 +29,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static const _headerHeight = 78.0;
-  static const _rowHeight = 72.0;
+  static const _rowHeight = 66.0;
   static const _rowGap = 12.0;
   static const _headerScrollKey = Key('calendar_header_horizontal_scroll');
   static const _bodyHorizontalScrollKey = Key(
@@ -485,26 +484,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final effectiveRowHeight = _rowHeight;
                   final availableContentHeight = math.max(
                     constraints.maxHeight - 32,
                     _rowHeight + 32,
                   );
-                  final expandedRowHeight =
-                      (availableContentHeight -
-                          math.max(0, laneCount - 1) * _rowGap) /
-                      laneCount;
-                  final effectiveRowHeight = expandedRowHeight
-                      .clamp(_rowHeight, 164.0)
-                      .toDouble();
                   final totalRowsHeight =
                       laneCount * effectiveRowHeight +
                       math.max(0, laneCount - 1) * _rowGap;
                   final contentHeight =
                       math.max(availableContentHeight, totalRowsHeight) + 32;
-                  final topInset = math.max(
-                    16.0,
-                    (contentHeight - totalRowsHeight) / 2,
-                  );
+                  const topInset = 16.0;
 
                   return Container(
                     margin: const EdgeInsets.fromLTRB(
@@ -1351,12 +1341,6 @@ class _TimelineTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final priorityColor = occurrence.task.colorValue != null
-        ? Color(occurrence.task.colorValue!)
-        : occurrence.task.priority.color;
-    final formatter = DateFormat('MMM d, HH:mm');
-    final sourceLabel = occurrence.task.sourceType.label;
-
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Material(
@@ -1373,163 +1357,47 @@ class _TimelineTaskCard extends StatelessWidget {
               color: AppTheme.neutralTask,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppTheme.border),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x33000000),
-                  blurRadius: 18,
-                  offset: Offset(0, 8),
-                ),
-              ],
             ),
             child: Stack(
               children: [
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 5,
-                    decoration: BoxDecoration(
-                      color: priorityColor,
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(18),
-                      ),
-                    ),
-                  ),
-                ),
                 Positioned.fill(
                   child: GestureDetector(
                     onTap: onTap,
                     onPanUpdate: (details) => onMove(details.delta.dx),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isVeryCompact = constraints.maxWidth < 96;
-                        final isCompact = constraints.maxWidth < 160;
-                        final isShort = constraints.maxHeight < 56;
-                        final isTiny =
-                            constraints.maxWidth < 56 ||
-                            constraints.maxHeight < 40;
-                        final horizontalPadding = isVeryCompact ? 10.0 : 16.0;
-                        final verticalPadding = isVeryCompact ? 8.0 : 12.0;
-                        final timeLabel =
-                            '${formatter.format(occurrence.start)} - ${DateFormat('HH:mm').format(occurrence.end)}';
-                        final footerLabel = isCompact
-                            ? timeLabel
-                            : '$sourceLabel • ${occurrence.task.priority.label}';
-
-                        if (isTiny) {
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.textPrimary,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: ClipRect(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              occurrence.task.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
                               ),
                             ),
-                          );
-                        }
-
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            verticalPadding,
-                            horizontalPadding,
-                            verticalPadding,
-                          ),
-                          child: ClipRect(
-                            child: isShort
-                                ? Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      isVeryCompact
-                                          ? occurrence.task.title
-                                          : timeLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: isVeryCompact ? 11 : 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: isVeryCompact
-                                            ? AppTheme.textPrimary
-                                            : AppTheme.textSecondary,
-                                        height: 1.0,
-                                      ),
-                                    ),
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    mainAxisSize: MainAxisSize.max,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              occurrence.task.title,
-                                              maxLines: isVeryCompact ? 2 : 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: isVeryCompact
-                                                    ? 12
-                                                    : 14,
-                                                fontWeight: FontWeight.w600,
-                                                height: 1.1,
-                                              ),
-                                            ),
-                                          ),
-                                          if (occurrence.isRecurringInstance &&
-                                              !isVeryCompact)
-                                            const Padding(
-                                              padding: EdgeInsets.only(left: 4),
-                                              child: Icon(
-                                                Icons.repeat,
-                                                size: 14,
-                                                color: AppTheme.textSecondary,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      if (!isCompact &&
-                                          occurrence
-                                              .task
-                                              .description
-                                              .isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 4,
-                                          ),
-                                          child: Text(
-                                            occurrence.task.description,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: AppTheme.textSecondary,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      Text(
-                                        footerLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: isVeryCompact ? 10 : 11,
-                                          color: AppTheme.textSecondary,
-                                          height: 1.0,
-                                        ),
-                                      ),
-                                    ],
+                            if (occurrence.task.description.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  occurrence.task.description,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.textSecondary,
+                                    height: 1.2,
                                   ),
-                          ),
-                        );
-                      },
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1619,18 +1487,7 @@ class _ResizeHandleState extends State<_ResizeHandle> {
           widget.onDrag(_accumulated);
         },
         onHorizontalDragEnd: (_) => _accumulated = 0,
-        child: Container(
-          width: 16,
-          alignment: Alignment.center,
-          child: Container(
-            width: 3,
-            height: 28,
-            decoration: BoxDecoration(
-              color: AppTheme.textSecondary,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-        ),
+        child: Container(width: 16, alignment: Alignment.center),
       ),
     );
   }
