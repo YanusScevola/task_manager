@@ -48,6 +48,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   TimelineGeometry? _latestGeometry;
   DateTime _now = DateTime.now();
   Timer? _nowTimer;
+  CalendarOccurrence? _activeResizeOccurrence;
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
 
@@ -656,9 +657,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                   horizontalScale:
                                                       horizontalScale,
                                                 ),
+                                                onResizeBegin: () =>
+                                                    _activeResizeOccurrence =
+                                                        item.occurrence,
                                                 onResizeStart: (dx) =>
                                                     _resizeOccurrence(
-                                                      item.occurrence,
+                                                      _activeResizeOccurrence ??
+                                                          item.occurrence,
                                                       geometry,
                                                       dx,
                                                       repository,
@@ -668,7 +673,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     ),
                                                 onResizeEnd: (dx) =>
                                                     _resizeOccurrence(
-                                                      item.occurrence,
+                                                      _activeResizeOccurrence ??
+                                                          item.occurrence,
                                                       geometry,
                                                       dx,
                                                       repository,
@@ -812,7 +818,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool resizeStart,
     required double horizontalScale,
   }) async {
+    debugPrint(
+      '[Resize] _resizeOccurrence called: resizeStart=$resizeStart '
+      'dx=$dx scale=$horizontalScale '
+      'task="${occurrence.task.title}" '
+      'start=${occurrence.start} end=${occurrence.end}',
+    );
     final delta = geometry.deltaForPixels(dx / horizontalScale);
+    debugPrint('[Resize] delta=$delta slot=${geometry.slot}');
     DateTime nextStart = occurrence.start;
     DateTime nextEnd = occurrence.end;
     if (resizeStart) {
@@ -826,6 +839,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         nextEnd = nextStart.add(geometry.slot);
       }
     }
+    debugPrint(
+      '[Resize] saving: nextStart=$nextStart nextEnd=$nextEnd',
+    );
     await repository.saveTask(
       occurrence.task.copyWith(
         startDateTime: nextStart,
@@ -1320,6 +1336,7 @@ class _TimelineTaskCard extends StatelessWidget {
     required this.onTap,
     required this.onDelete,
     required this.onMove,
+    required this.onResizeBegin,
     required this.onResizeStart,
     required this.onResizeEnd,
   });
@@ -1328,6 +1345,7 @@ class _TimelineTaskCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final ValueChanged<double> onMove;
+  final VoidCallback onResizeBegin;
   final ValueChanged<double> onResizeStart;
   final ValueChanged<double> onResizeEnd;
 
@@ -1517,11 +1535,17 @@ class _TimelineTaskCard extends StatelessWidget {
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: _ResizeHandle(onDrag: onResizeStart),
+                  child: _ResizeHandle(
+                    onDragStart: onResizeBegin,
+                    onDrag: onResizeStart,
+                  ),
                 ),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: _ResizeHandle(onDrag: onResizeEnd),
+                  child: _ResizeHandle(
+                    onDragStart: onResizeBegin,
+                    onDrag: onResizeEnd,
+                  ),
                 ),
               ],
             ),
@@ -1567,10 +1591,18 @@ class _TimelineTaskCard extends StatelessWidget {
 
 enum _TaskCardAction { edit, delete }
 
-class _ResizeHandle extends StatelessWidget {
-  const _ResizeHandle({required this.onDrag});
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({required this.onDragStart, required this.onDrag});
 
+  final VoidCallback onDragStart;
   final ValueChanged<double> onDrag;
+
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  double _accumulated = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -1578,7 +1610,15 @@ class _ResizeHandle extends StatelessWidget {
       cursor: SystemMouseCursors.resizeColumn,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onPanUpdate: (details) => onDrag(details.delta.dx),
+        onHorizontalDragStart: (_) {
+          _accumulated = 0;
+          widget.onDragStart();
+        },
+        onHorizontalDragUpdate: (details) {
+          _accumulated += details.delta.dx;
+          widget.onDrag(_accumulated);
+        },
+        onHorizontalDragEnd: (_) => _accumulated = 0,
         child: Container(
           width: 16,
           alignment: Alignment.center,
