@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -45,6 +46,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   bool _initialViewportApplied = false;
   bool _suppressScrollHandlers = false;
   TimelineGeometry? _latestGeometry;
+  DateTime _now = DateTime.now();
+  Timer? _nowTimer;
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
 
@@ -57,6 +60,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _headerScrollController.addListener(_syncHeaderToBody);
     _bodyHorizontalController.addListener(_syncBodyToHeader);
     _bodyVerticalController.addListener(_handleVerticalScroll);
+    _nowTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => _now = DateTime.now());
+    });
   }
 
   @override
@@ -70,6 +76,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _bodyVerticalController
       ..removeListener(_handleVerticalScroll)
       ..dispose();
+    _nowTimer?.cancel();
     super.dispose();
   }
 
@@ -456,6 +463,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             painter: _HeaderPainter(
                               geometry: geometry,
                               horizontalScale: horizontalScale,
+                              now: _now,
                             ),
                           ),
                         ),
@@ -569,25 +577,48 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               ),
                                             ),
                                           ),
-                                          if (DateTime.now().isAfter(
-                                                geometry.start,
-                                              ) &&
-                                              DateTime.now().isBefore(
-                                                geometry.end,
-                                              ))
+                                          if (_now.isAfter(geometry.start) &&
+                                              _now.isBefore(geometry.end))
                                             Positioned(
                                               left:
-                                                  geometry.positionOf(
-                                                        DateTime.now(),
-                                                      ) *
+                                                  geometry.positionOf(_now) *
                                                       horizontalScale -
-                                                  0.5,
+                                                  28,
                                               top: 0,
                                               bottom: 0,
+                                              width: 56,
                                               child: IgnorePointer(
-                                                child: Container(
-                                                  width: 1,
-                                                  color: AppTheme.accentRed,
+                                                child: Column(
+                                                  children: [
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            bottom: 4,
+                                                          ),
+                                                      child: Text(
+                                                        '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}:${_now.second.toString().padLeft(2, '0')}',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: const TextStyle(
+                                                          fontSize: 10,
+                                                          color:
+                                                              AppTheme.accentRed,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          height: 1,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    Expanded(
+                                                      child: Center(
+                                                        child: Container(
+                                                          width: 1,
+                                                          color:
+                                                              AppTheme.accentRed,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
                                             ),
@@ -987,10 +1018,15 @@ class _CalendarTopBar extends StatelessWidget {
 }
 
 class _HeaderPainter extends CustomPainter {
-  const _HeaderPainter({required this.geometry, this.horizontalScale = 1});
+  const _HeaderPainter({
+    required this.geometry,
+    required this.now,
+    this.horizontalScale = 1,
+  });
 
   final TimelineGeometry geometry;
   final double horizontalScale;
+  final DateTime now;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1034,9 +1070,8 @@ class _HeaderPainter extends CustomPainter {
       );
     }
 
-    if (DateTime.now().isAfter(geometry.start) &&
-        DateTime.now().isBefore(geometry.end)) {
-      final nowDx = geometry.positionOf(DateTime.now()) * horizontalScale;
+    if (now.isAfter(geometry.start) && now.isBefore(geometry.end)) {
+      final nowDx = geometry.positionOf(now) * horizontalScale;
       canvas.drawLine(
         Offset(nowDx, 0),
         Offset(nowDx, size.height),
@@ -1055,7 +1090,8 @@ class _HeaderPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _HeaderPainter oldDelegate) {
     return oldDelegate.geometry != geometry ||
-        oldDelegate.horizontalScale != horizontalScale;
+        oldDelegate.horizontalScale != horizontalScale ||
+        oldDelegate.now != now;
   }
 }
 
