@@ -581,35 +581,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                         DateTime.now(),
                                                       ) *
                                                       horizontalScale -
-                                                  5,
+                                                  0.5,
                                               top: 0,
                                               bottom: 0,
                                               child: IgnorePointer(
-                                                child: Column(
-                                                  children: [
-                                                    Container(
-                                                      width: 10,
-                                                      height: 10,
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            top: 6,
-                                                          ),
-                                                      decoration:
-                                                          const BoxDecoration(
-                                                            color: AppTheme
-                                                                .accentRed,
-                                                            shape:
-                                                                BoxShape.circle,
-                                                          ),
-                                                    ),
-                                                    Expanded(
-                                                      child: Container(
-                                                        width: 1,
-                                                        color:
-                                                            AppTheme.accentRed,
-                                                      ),
-                                                    ),
-                                                  ],
+                                                child: Container(
+                                                  width: 1,
+                                                  color: AppTheme.accentRed,
                                                 ),
                                               ),
                                             ),
