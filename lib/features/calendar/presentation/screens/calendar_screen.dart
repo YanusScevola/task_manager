@@ -44,7 +44,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   bool _hydratedOffsets = false;
   bool _initialViewportApplied = false;
   bool _suppressScrollHandlers = false;
-  bool _reanchoringHorizontally = false;
   TimelineGeometry? _latestGeometry;
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
@@ -77,7 +76,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _syncHeaderToBody() {
     if (_syncingHorizontal ||
         _suppressScrollHandlers ||
-        _reanchoringHorizontally ||
         !_bodyHorizontalController.hasClients) {
       return;
     }
@@ -95,7 +93,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _syncBodyToHeader() {
     if (_syncingHorizontal ||
         _suppressScrollHandlers ||
-        _reanchoringHorizontally ||
         !_headerScrollController.hasClients) {
       return;
     }
@@ -111,14 +108,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _handleVerticalScroll() {
-    if (_suppressScrollHandlers || _reanchoringHorizontally) {
+    if (_suppressScrollHandlers) {
       return;
     }
     _persistViewportOffsets();
   }
 
   void _handleHorizontalViewportChanged() {
-    if (_suppressScrollHandlers || _reanchoringHorizontally) {
+    if (_suppressScrollHandlers) {
       return;
     }
     _persistViewportOffsets();
@@ -153,37 +150,43 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final centerDate = geometry.dateTimeForOffset(
       centerOffset / _latestHorizontalScale,
     );
+
+    // Record where centerDate sits in pixels before pages are added.
+    final oldCenterPixel =
+        geometry.positionOf(centerDate) * _latestHorizontalScale;
+
     final update = ref
         .read(calendarControllerProvider.notifier)
         .ensurePageForDate(centerDate);
-    if (update.pagesChanged) {
-      _restoreViewportAround(centerDate);
-    }
-  }
 
-  void _restoreViewportAround(DateTime preservedCenterDate) {
-    if (_reanchoringHorizontally) {
-      return;
-    }
-    _reanchoringHorizontally = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final geometry = ref.read(timelineGeometryProvider);
-      final horizontalScale = _timelineHorizontalScale(
-        geometry,
+    if (update.pagesChanged) {
+      // timelineGeometryProvider is a synchronous Provider — Riverpod
+      // recomputes it eagerly on ref.read after the state change above.
+      final newGeometry = ref.read(timelineGeometryProvider);
+      final newScale = _timelineHorizontalScale(
+        newGeometry,
         _timelineViewportWidth,
       );
-      final viewportDimension = _bodyHorizontalController.hasClients
-          ? _bodyHorizontalController.position.viewportDimension
-          : 0.0;
-      final targetOffset =
-          geometry.positionOf(preservedCenterDate) * horizontalScale -
-          viewportDimension / 2;
-      _jumpToOffsets(horizontalOffset: targetOffset, persist: true);
-      _reanchoringHorizontally = false;
-    });
+      final delta =
+          newGeometry.positionOf(centerDate) * newScale - oldCenterPixel;
+
+      if (delta.abs() > 0.5) {
+        // Apply correction SYNCHRONOUSLY — before the next build/layout phase.
+        // When Flutter's layout calls BallisticScrollActivity.applyNewDimensions,
+        // it restarts the simulation from position.pixels, which is already
+        // corrected here, so the fling continues without interruption.
+        _suppressScrollHandlers = true;
+        try {
+          _bodyHorizontalController.position.correctBy(delta);
+          if (_headerScrollController.hasClients) {
+            _headerScrollController.position.correctBy(delta);
+          }
+        } finally {
+          _suppressScrollHandlers = false;
+        }
+        _persistViewportOffsets();
+      }
+    }
   }
 
   void _alignToCurrentPageStart() {

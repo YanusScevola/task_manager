@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:task_manager_app/features/calendar/data/preferences/calendar_preferences_store.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
@@ -228,14 +229,18 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final mode = state.viewport.viewMode;
     var pagesChanged = false;
 
+    int addedBefore = 0;
     while (date.isBefore(pages.first.start)) {
       pages = [_previousPageFor(pages.first, mode), ...pages];
       pagesChanged = true;
+      addedBefore++;
     }
 
+    int addedAfter = 0;
     while (!date.isBefore(pages.last.end)) {
       pages = [...pages, _nextPageFor(pages.last, mode)];
       pagesChanged = true;
+      addedAfter++;
     }
 
     final targetPageIndex =
@@ -248,6 +253,14 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final didChangePages = pagesChanged || bufferedState.pagesChanged;
     if (didChangePages ||
         bufferedState.currentPageIndex != state.currentPageIndex) {
+      debugPrint(
+        '[Pagination] triggered for date=$date | '
+        'addedBefore=$addedBefore addedAfter=$addedAfter '
+        'bufferedChanged=${bufferedState.pagesChanged} | '
+        'totalPages=${bufferedState.pages.length} '
+        'currentPageIndex=${bufferedState.currentPageIndex} | '
+        'range: ${bufferedState.pages.first.start} → ${bufferedState.pages.last.end}',
+      );
       _setPageCacheState(
         pages: bufferedState.pages,
         currentPageIndex: bufferedState.currentPageIndex,
