@@ -92,7 +92,22 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
 
     return AlertDialog(
       insetPadding: const EdgeInsets.all(24),
-      title: Text(widget.existingTask == null ? 'Create task' : 'Edit task'),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              widget.existingTask == null ? 'Create task' : 'Edit task',
+            ),
+          ),
+          if (widget.existingTask != null)
+            IconButton(
+              tooltip: 'Delete task',
+              onPressed: _delete,
+              icon: const Icon(Icons.delete_outline),
+              color: AppTheme.accentRed,
+            ),
+        ],
+      ),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -222,15 +237,6 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
         ),
       ),
       actions: [
-        if (widget.existingTask != null)
-          TextButton(
-            onPressed: () {
-              Navigator.of(
-                context,
-              ).pop(const TaskEditorResult(intent: TaskEditorIntent.delete));
-            },
-            child: const Text('Delete'),
-          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
@@ -309,6 +315,39 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
 
   void _syncDuration() {
     _durationController.text = _end.difference(_start).inMinutes.toString();
+  }
+
+  Future<void> _delete() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete task?'),
+          content: const Text(
+            'This task will be removed from the calendar.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.accentRed,
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldDelete == true && mounted) {
+      Navigator.of(
+        context,
+      ).pop(const TaskEditorResult(intent: TaskEditorIntent.delete));
+    }
   }
 
   void _save() {

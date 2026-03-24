@@ -326,6 +326,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                         occurrence: item.occurrence,
                                         repository: repository,
                                       ),
+                                      onDelete: () => repository.deleteTask(
+                                        item.occurrence.task,
+                                      ),
                                       onMove: (dx) => _moveOccurrence(
                                         item.occurrence,
                                         geometry,
@@ -789,6 +792,7 @@ class _TimelineTaskCard extends StatelessWidget {
   const _TimelineTaskCard({
     required this.occurrence,
     required this.onTap,
+    required this.onDelete,
     required this.onMove,
     required this.onResizeStart,
     required this.onResizeEnd,
@@ -796,6 +800,7 @@ class _TimelineTaskCard extends StatelessWidget {
 
   final CalendarOccurrence occurrence;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
   final ValueChanged<double> onMove;
   final ValueChanged<double> onResizeStart;
   final ValueChanged<double> onResizeEnd;
@@ -812,21 +817,28 @@ class _TimelineTaskCard extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       child: Material(
         color: Colors.transparent,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppTheme.neutralTask,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppTheme.border),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 18,
-                offset: Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
+        child: GestureDetector(
+          onSecondaryTapDown: (details) {
+            _showTaskMenu(context, details.globalPosition);
+          },
+          onLongPressStart: (details) {
+            _showTaskMenu(context, details.globalPosition);
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppTheme.neutralTask,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppTheme.border),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
               Positioned(
                 left: 0,
                 top: 0,
@@ -845,78 +857,173 @@ class _TimelineTaskCard extends StatelessWidget {
                 child: GestureDetector(
                   onTap: onTap,
                   onPanUpdate: (details) => onMove(details.delta.dx),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 6,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                occurrence.task.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isVeryCompact = constraints.maxWidth < 96;
+                      final isCompact = constraints.maxWidth < 160;
+                      final isShort = constraints.maxHeight < 56;
+                      final isTiny = constraints.maxWidth < 56 || constraints.maxHeight < 40;
+                      final horizontalPadding = isVeryCompact ? 10.0 : 16.0;
+                      final verticalPadding = isVeryCompact ? 8.0 : 12.0;
+                      final timeLabel =
+                          '${formatter.format(occurrence.start)} - ${DateFormat('HH:mm').format(occurrence.end)}';
+                      final footerLabel = isCompact
+                          ? timeLabel
+                          : '$sourceLabel • ${occurrence.task.priority.label}';
+
+                      if (isTiny) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: AppTheme.textPrimary,
+                                borderRadius: BorderRadius.circular(999),
                               ),
                             ),
-                            if (occurrence.isRecurringInstance)
-                              const Icon(
-                                Icons.repeat,
-                                size: 14,
-                                color: AppTheme.textSecondary,
-                              ),
-                          ],
-                        ),
-                        Text(
-                          occurrence.task.description.isEmpty
-                              ? 'No description'
-                              : occurrence.task.description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppTheme.textSecondary),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '${formatter.format(occurrence.start)} - ${DateFormat('MMM d, HH:mm').format(occurrence.end)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textSecondary,
                           ),
+                        );
+                      }
+
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          verticalPadding,
+                          horizontalPadding,
+                          verticalPadding,
                         ),
-                        Text(
-                          '$sourceLabel • ${occurrence.task.priority.label}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textSecondary,
-                          ),
+                        child: ClipRect(
+                          child: isShort
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    isVeryCompact ? occurrence.task.title : timeLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: isVeryCompact ? 11 : 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: isVeryCompact
+                                          ? AppTheme.textPrimary
+                                          : AppTheme.textSecondary,
+                                      height: 1.0,
+                                    ),
+                                  ),
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisSize: MainAxisSize.max,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            occurrence.task.title,
+                                            maxLines: isVeryCompact ? 2 : 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: isVeryCompact ? 12 : 14,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ),
+                                        if (occurrence.isRecurringInstance &&
+                                            !isVeryCompact)
+                                          const Padding(
+                                            padding: EdgeInsets.only(left: 4),
+                                            child: Icon(
+                                              Icons.repeat,
+                                              size: 14,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if (!isCompact &&
+                                        occurrence.task.description.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(
+                                          occurrence.task.description,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AppTheme.textSecondary,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    Text(
+                                      footerLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: isVeryCompact ? 10 : 11,
+                                        color: AppTheme.textSecondary,
+                                        height: 1.0,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _ResizeHandle(onDrag: onResizeStart),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: _ResizeHandle(onDrag: onResizeEnd),
-              ),
-            ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _ResizeHandle(onDrag: onResizeStart),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _ResizeHandle(onDrag: onResizeEnd),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Future<void> _showTaskMenu(BuildContext context, Offset globalPosition) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final action = await showMenu<_TaskCardAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: const [
+        PopupMenuItem<_TaskCardAction>(
+          value: _TaskCardAction.edit,
+          child: Text('Edit'),
+        ),
+        PopupMenuItem<_TaskCardAction>(
+          value: _TaskCardAction.delete,
+          child: Text('Delete'),
+        ),
+      ],
+    );
+
+    switch (action) {
+      case _TaskCardAction.edit:
+        onTap();
+      case _TaskCardAction.delete:
+        onDelete();
+      case null:
+        break;
+    }
+  }
 }
+
+enum _TaskCardAction { edit, delete }
 
 class _ResizeHandle extends StatelessWidget {
   const _ResizeHandle({required this.onDrag});

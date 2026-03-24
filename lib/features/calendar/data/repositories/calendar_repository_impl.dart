@@ -24,6 +24,12 @@ final calendarRepositoryProvider = Provider<CalendarRepository>((ref) {
 class CalendarRepositoryImpl implements CalendarRepository {
   CalendarRepositoryImpl(this._database, this._providers);
 
+  static const _legacySeedIds = <String>{
+    'seed-1',
+    'seed-2',
+    'seed-3',
+  };
+
   final AppDatabase _database;
   final List<CalendarSyncProvider> _providers;
 
@@ -51,59 +57,8 @@ class CalendarRepositoryImpl implements CalendarRepository {
 
   @override
   Future<void> seedDemoData() async {
-    final existing = await _database.watchAllTasks().first;
-    if (existing.isNotEmpty) {
-      return;
-    }
-
-    final now = DateTime.now();
-    final samples = [
-      CalendarTask(
-        id: 'seed-1',
-        title: 'Release planning',
-        description: 'Review roadmap milestones and locking sequence.',
-        startDateTime: DateTime(now.year, now.month, now.day, 9),
-        endDateTime: DateTime(now.year, now.month, now.day, 11, 30),
-        isAllDay: false,
-        priority: TaskPriority.high,
-        recurrenceRule: RecurrenceRule.none,
-        sourceType: CalendarSourceType.local,
-        createdAt: now,
-        updatedAt: now,
-      ),
-      CalendarTask(
-        id: 'seed-2',
-        title: 'Design critique',
-        description: 'Audit planner UI against timeline references.',
-        startDateTime: DateTime(now.year, now.month, now.day + 1, 13),
-        endDateTime: DateTime(now.year, now.month, now.day + 1, 15),
-        isAllDay: false,
-        priority: TaskPriority.medium,
-        recurrenceRule: const RecurrenceRule(
-          frequency: RecurrenceFrequency.weekly,
-          interval: 1,
-        ),
-        sourceType: CalendarSourceType.local,
-        createdAt: now,
-        updatedAt: now,
-      ),
-      CalendarTask(
-        id: 'seed-3',
-        title: 'Quarterly review',
-        description: 'Strategic overview for the leadership team.',
-        startDateTime: DateTime(now.year, now.month, 1),
-        endDateTime: DateTime(now.year, now.month, 4),
-        isAllDay: true,
-        priority: TaskPriority.low,
-        recurrenceRule: RecurrenceRule.none,
-        sourceType: CalendarSourceType.local,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    ];
-
-    for (final task in samples) {
-      await saveTask(task);
+    for (final seedId in _legacySeedIds) {
+      await _database.deleteTaskById(seedId);
     }
   }
 
