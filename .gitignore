@@ -1,0 +1,54 @@
+# General
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code related
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.fvm/
+.pub/
+.pub-cache/
+.pub-preload-cache/
+.packages
+.metadata
+build/
+coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio captures
+captures/
+
+# Generated plugin registrants
+**/GeneratedPluginRegistrant.*
+
+# CocoaPods
+ios/Pods/
+macos/Pods/
+
+# Exceptions
+!ios/Podfile.lock
+!macos/Podfile.lock
