@@ -94,17 +94,12 @@ class TimelineGeometry {
       label:
           '${DateFormat('EEE, MMM d').format(start)}  ${DateFormat('HH:mm').format(start)} - ${DateFormat('HH:mm').format(end)}',
       pixelsPerMinute: 3.2,
-      primarySegments: _segments(
-        start,
-        end,
-        const Duration(hours: 1),
-        DateFormat('HH:mm'),
-      ),
+      primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
       secondarySegments: _segments(
         start,
         end,
         const Duration(minutes: 15),
-        DateFormat('mm'),
+        DateFormat('HH:mm'),
       ),
     );
   }
@@ -120,17 +115,12 @@ class TimelineGeometry {
       minLabelStep: const Duration(hours: 1),
       label: DateFormat('EEEE, MMMM d').format(start),
       pixelsPerMinute: 2.0,
-      primarySegments: _segments(
+      primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
+      secondarySegments: _segments(
         start,
         end,
         const Duration(hours: 1),
         DateFormat('HH:mm'),
-      ),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(minutes: 15),
-        DateFormat('mm'),
       ),
     );
   }
@@ -147,17 +137,12 @@ class TimelineGeometry {
       label:
           '${DateFormat('MMM d').format(start)} - ${DateFormat('MMM d, y').format(end.subtract(const Duration(days: 1)))}',
       pixelsPerMinute: 0.18,
-      primarySegments: _segments(
-        start,
-        end,
-        const Duration(days: 1),
-        DateFormat('EEE d'),
-      ),
+      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
       secondarySegments: _segments(
         start,
         end,
-        const Duration(hours: 12),
-        DateFormat('HH:mm'),
+        const Duration(days: 1),
+        DateFormat('d'),
       ),
     );
   }
@@ -173,17 +158,12 @@ class TimelineGeometry {
       minLabelStep: const Duration(days: 1),
       label: DateFormat('MMMM y').format(start),
       pixelsPerMinute: 0.07,
-      primarySegments: _segments(
+      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
+      secondarySegments: _segments(
         start,
         end,
         const Duration(days: 1),
         DateFormat('d'),
-      ),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(days: 7),
-        DateFormat('EEE'),
       ),
     );
   }
@@ -199,13 +179,8 @@ class TimelineGeometry {
       minLabelStep: const Duration(days: 30),
       label: DateFormat('y').format(start),
       pixelsPerMinute: 0.0085,
-      primarySegments: _monthSegments(start.year),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(days: 14),
-        DateFormat('d'),
-      ),
+      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
+      secondarySegments: _monthDaySegments(start, end, const [2, 9, 16, 23]),
     );
   }
 
@@ -227,18 +202,79 @@ class TimelineGeometry {
     return segments;
   }
 
-  static List<HeaderSegment> _monthSegments(int year) {
+  static List<HeaderSegment> _daySegments(
+    DateTime start,
+    DateTime end,
+    DateFormat format,
+  ) {
+    return _segmentsByBoundary(
+      start,
+      end,
+      (value) => value.startOfDay.add(const Duration(days: 1)),
+      format,
+    );
+  }
+
+  static List<HeaderSegment> _monthSegments(
+    DateTime start,
+    DateTime end,
+    DateFormat format,
+  ) {
+    return _segmentsByBoundary(
+      start,
+      end,
+      (value) => DateTime(value.year, value.month + 1),
+      format,
+    );
+  }
+
+  static List<HeaderSegment> _segmentsByBoundary(
+    DateTime start,
+    DateTime end,
+    DateTime Function(DateTime value) nextBoundary,
+    DateFormat format,
+  ) {
     final segments = <HeaderSegment>[];
-    for (var month = 1; month <= 12; month++) {
-      final start = DateTime(year, month);
-      final end = DateTime(year, month + 1);
+    var cursor = start;
+    while (cursor.isBefore(end)) {
+      final next = nextBoundary(cursor);
       segments.add(
         HeaderSegment(
-          label: DateFormat('MMM').format(start),
-          start: start,
-          end: end,
+          label: format.format(cursor),
+          start: cursor,
+          end: next.isAfter(end) ? end : next,
         ),
       );
+      cursor = next;
+    }
+    return segments;
+  }
+
+  static List<HeaderSegment> _monthDaySegments(
+    DateTime start,
+    DateTime end,
+    List<int> days,
+  ) {
+    final segments = <HeaderSegment>[];
+    var cursor = start.startOfMonth;
+    while (cursor.isBefore(end)) {
+      final nextMonth = DateTime(cursor.year, cursor.month + 1);
+      for (final day in days) {
+        final value = DateTime(cursor.year, cursor.month, day);
+        if (value.isBefore(start) ||
+            !value.isBefore(end) ||
+            !value.isBefore(nextMonth)) {
+          continue;
+        }
+        segments.add(
+          HeaderSegment(
+            label: DateFormat('d').format(value),
+            start: value,
+            end: value.add(const Duration(days: 1)),
+          ),
+        );
+      }
+      cursor = nextMonth;
     }
     return segments;
   }
