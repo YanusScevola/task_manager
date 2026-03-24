@@ -4,54 +4,94 @@ import 'package:task_manager_app/features/calendar/domain/services/timeline_geom
 
 void main() {
   group('TimelineGeometry header segments', () {
-    test('hours mode shows full date and 15-minute labels', () {
+    test('hours mode builds a three-page buffer around the current page', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.hours,
         DateTime(2026, 3, 17, 13, 0),
       );
 
-      expect(geometry.primarySegments.first.label, 'March 17, 2026');
+      expect(geometry.pages, hasLength(3));
+      expect(geometry.pages[0].end, geometry.currentPage.start);
+      expect(geometry.pages[2].start, geometry.currentPage.end);
+      expect(geometry.currentPage.label, 'Tue, Mar 17  11:00 - 17:00');
       expect(
-        geometry.secondarySegments.take(4).map((segment) => segment.label),
+        geometry.currentPrimarySegments.single.start,
+        geometry.currentPage.start,
+      );
+      expect(
+        geometry.secondarySegments
+            .where(
+              (segment) => !segment.start.isBefore(geometry.currentPage.start),
+            )
+            .take(4)
+            .map((segment) => segment.label),
         ['11:00', '11:15', '11:30', '11:45'],
       );
     });
 
-    test('day mode shows full date and hourly labels', () {
+    test('day mode keeps the current day in the middle page', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.day,
         DateTime(2026, 3, 17, 13, 0),
       );
 
-      expect(geometry.primarySegments.single.label, 'March 17, 2026');
+      expect(geometry.pages, hasLength(3));
+      expect(geometry.currentPage.label, 'Tuesday, March 17');
+      expect(geometry.currentPage.start, DateTime(2026, 3, 17));
       expect(
-        geometry.secondarySegments.take(4).map((segment) => segment.label),
+        geometry.currentPrimarySegments.single.start,
+        geometry.currentPage.start,
+      );
+      expect(
+        geometry.secondarySegments
+            .where(
+              (segment) => !segment.start.isBefore(geometry.currentPage.start),
+            )
+            .take(4)
+            .map((segment) => segment.label),
         ['00:00', '01:00', '02:00', '03:00'],
       );
     });
 
-    test('week mode shows month-year and day numbers', () {
+    test('week mode keeps month labels across buffered pages', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.week,
         DateTime(2026, 3, 27),
       );
 
+      expect(geometry.pages, hasLength(3));
+      expect(geometry.currentPage.label, 'Mar 23 - Mar 29, 2026');
       expect(geometry.primarySegments.first.label, 'March 2026');
+      expect(geometry.currentPrimarySegments.first.label, 'March 2026');
+      expect(
+        geometry.currentPrimarySegments.first.start,
+        geometry.currentPage.start,
+      );
       expect(
         geometry.secondarySegments.take(4).map((segment) => segment.label),
-        ['23', '24', '25', '26'],
+        ['16', '17', '18', '19'],
       );
     });
 
-    test('month mode shows month-year and daily numbers', () {
+    test('month mode spans adjacent months without gaps', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.month,
         DateTime(2026, 3, 17),
       );
 
-      expect(geometry.primarySegments.single.label, 'March 2026');
+      expect(geometry.pages, hasLength(3));
+      expect(geometry.currentPage.label, 'March 2026');
+      expect(geometry.pages[0].end, geometry.currentPage.start);
+      expect(geometry.pages[2].start, geometry.currentPage.end);
+      expect(
+        geometry.currentPrimarySegments.single.start,
+        geometry.currentPage.start,
+      );
       expect(
         geometry.secondarySegments
+            .where(
+              (segment) => !segment.start.isBefore(geometry.currentPage.start),
+            )
             .skip(24)
             .take(4)
             .map((segment) => segment.label),
@@ -59,19 +99,40 @@ void main() {
       );
     });
 
-    test('year mode shows month-year and weekly day numbers', () {
+    test('year mode keeps buffered month segments around the current year', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.year,
         DateTime(2026, 3, 17),
       );
 
-      expect(geometry.primarySegments[2].label, 'March 2026');
+      expect(geometry.pages, hasLength(3));
+      expect(geometry.currentPage.label, '2026');
+      expect(geometry.primarySegments[14].label, 'March 2026');
+      expect(
+        geometry.currentPrimarySegments.first.start,
+        geometry.currentPage.start,
+      );
+      expect(geometry.currentPrimarySegments[2].label, 'March 2026');
       expect(
         geometry.secondarySegments
-            .where((segment) => segment.start.month == 3)
+            .where(
+              (segment) =>
+                  segment.start.year == 2026 && segment.start.month == 3,
+            )
             .map((segment) => segment.label),
         ['2', '9', '16', '23'],
       );
+    });
+
+    test('month mode keeps December to January boundaries contiguous', () {
+      final geometry = TimelineGeometry.fromAnchor(
+        CalendarViewMode.month,
+        DateTime(2026, 1, 15),
+      );
+
+      expect(geometry.pages[0].start, DateTime(2025, 12));
+      expect(geometry.currentPage.start, DateTime(2026, 1));
+      expect(geometry.pages[2].end, DateTime(2026, 2 + 1));
     });
   });
 }

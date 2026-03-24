@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:task_manager_app/features/calendar/data/preferences/calendar_preferences_store.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
@@ -55,11 +57,13 @@ final calendarSyncSourcesProvider = StreamProvider((ref) {
 });
 
 final timelineGeometryProvider = Provider<TimelineGeometry>((ref) {
-  final state = ref.watch(calendarControllerProvider);
-  return TimelineGeometry.fromAnchor(
-    state.viewport.viewMode,
-    state.viewport.anchorDate,
+  final viewMode = ref.watch(
+    calendarControllerProvider.select((state) => state.viewport.viewMode),
   );
+  final anchorDate = ref.watch(
+    calendarControllerProvider.select((state) => state.viewport.anchorDate),
+  );
+  return TimelineGeometry.fromAnchor(viewMode, anchorDate);
 });
 
 final visibleOccurrencesProvider =
@@ -96,6 +100,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
 
   final CalendarRepository _repository;
   final CalendarPreferencesStore _preferencesStore;
+  Timer? _offsetPersistDebounce;
 
   Future<void> _hydrate() async {
     final saved = await _preferencesStore.load();
@@ -104,6 +109,11 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   }
 
   Future<void> _persist() => _preferencesStore.save(state.viewport);
+
+  void _scheduleOffsetPersist() {
+    _offsetPersistDebounce?.cancel();
+    _offsetPersistDebounce = Timer(const Duration(milliseconds: 180), _persist);
+  }
 
   void setViewMode(CalendarViewMode mode) {
     state = state.copyWith(viewport: state.viewport.copyWith(viewMode: mode));
@@ -143,6 +153,26 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     _persist();
   }
 
+  void shiftAnchorByPages(int delta) {
+    if (delta == 0) {
+      return;
+    }
+    final geometry = TimelineGeometry.fromAnchor(
+      state.viewport.viewMode,
+      state.viewport.anchorDate,
+    );
+    var anchorDate = state.viewport.anchorDate;
+    for (var index = 0; index < delta.abs(); index++) {
+      anchorDate = delta.isNegative
+          ? geometry.moveAnchorBackward(anchorDate)
+          : geometry.moveAnchorForward(anchorDate);
+    }
+    state = state.copyWith(
+      viewport: state.viewport.copyWith(anchorDate: anchorDate),
+    );
+    _persist();
+  }
+
   void updateScrollOffsets({double? horizontalOffset, double? verticalOffset}) {
     state = state.copyWith(
       viewport: state.viewport.copyWith(
@@ -150,7 +180,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
         verticalOffset: verticalOffset,
       ),
     );
-    _persist();
+    _scheduleOffsetPersist();
   }
 
   Future<void> syncVisibleRange() async {
@@ -164,5 +194,11 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     } finally {
       state = state.copyWith(syncInProgress: false);
     }
+  }
+
+  @override
+  void dispose() {
+    _offsetPersistDebounce?.cancel();
+    super.dispose();
   }
 }

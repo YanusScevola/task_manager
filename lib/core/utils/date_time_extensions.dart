@@ -13,9 +13,9 @@ extension DateTimeExtensions on DateTime {
   DateTime get startOfYear => DateTime(year);
 
   DateTime addMonths(int count) {
-    final zeroBasedMonth = month - 1 + count;
-    final nextYear = year + zeroBasedMonth ~/ 12;
-    final nextMonth = zeroBasedMonth % 12 + 1;
+    final absoluteMonth = year * 12 + month - 1 + count;
+    final nextYear = absoluteMonth ~/ 12;
+    final nextMonth = absoluteMonth % 12 + 1;
     final clampedDay = day.clamp(1, DateTime(nextYear, nextMonth + 1, 0).day);
     return DateTime(
       nextYear,

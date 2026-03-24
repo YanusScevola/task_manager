@@ -13,6 +13,8 @@ import 'package:task_manager_app/features/calendar/domain/entities/calendar_view
 import 'package:task_manager_app/features/calendar/domain/entities/recurrence_rule.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/task_priority.dart';
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
+import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
+import 'package:task_manager_app/features/calendar/presentation/controllers/calendar_controller.dart';
 
 void main() {
   testWidgets('calendar screen smoke test', (tester) async {
@@ -33,19 +35,62 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Task timeline planner'), findsOneWidget);
+    expect(find.text('Task timeline planner'), findsNothing);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
   });
+
+  test('controller shifts anchor by buffered pages for repagination', () async {
+    final controller = CalendarController(
+      repository: _FakeCalendarRepository(),
+      preferencesStore: _FakeCalendarPreferencesStore(
+        viewMode: CalendarViewMode.day,
+        anchorDate: DateTime(2026, 3, 24),
+        horizontalOffset: TimelineGeometry.fromAnchor(
+          CalendarViewMode.day,
+          DateTime(2026, 3, 24),
+        ).currentPageStartOffset,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await Future<void>.delayed(Duration.zero);
+
+    controller.shiftAnchorByPages(1);
+    expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
+
+    controller.shiftAnchorByPages(1);
+    expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 26));
+
+    controller.shiftAnchorByPages(-1);
+    expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
+  });
 }
 
 class _FakeCalendarPreferencesStore extends CalendarPreferencesStore {
+  _FakeCalendarPreferencesStore({
+    this.viewMode = CalendarViewMode.week,
+    DateTime? anchorDate,
+    double? horizontalOffset,
+  }) : anchorDate = anchorDate ?? DateTime(2026, 3, 24),
+       horizontalOffset =
+           horizontalOffset ??
+           TimelineGeometry.fromAnchor(
+             viewMode,
+             anchorDate ?? DateTime(2026, 3, 24),
+           ).currentPageStartOffset;
+
+  final CalendarViewMode viewMode;
+  final DateTime anchorDate;
+  final double horizontalOffset;
+
   @override
   Future<CalendarViewportState> load() async {
     return CalendarViewportState(
-      viewMode: CalendarViewMode.week,
-      anchorDate: DateTime(2026, 3, 24),
+      viewMode: viewMode,
+      anchorDate: anchorDate,
+      horizontalOffset: horizontalOffset,
     );
   }
 

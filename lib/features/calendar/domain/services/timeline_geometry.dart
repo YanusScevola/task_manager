@@ -16,6 +16,20 @@ class HeaderSegment {
   final DateTime end;
 }
 
+class TimelinePage {
+  const TimelinePage({
+    required this.start,
+    required this.end,
+    required this.label,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final String label;
+
+  Duration get duration => end.difference(start);
+}
+
 class TimelineGeometry {
   TimelineGeometry({
     required this.mode,
@@ -26,7 +40,10 @@ class TimelineGeometry {
     required this.label,
     required this.pixelsPerMinute,
     required this.primarySegments,
+    required this.currentPrimarySegments,
     required this.secondarySegments,
+    required this.pages,
+    required this.currentPageIndex,
   });
 
   final CalendarViewMode mode;
@@ -37,11 +54,19 @@ class TimelineGeometry {
   final String label;
   final double pixelsPerMinute;
   final List<HeaderSegment> primarySegments;
+  final List<HeaderSegment> currentPrimarySegments;
   final List<HeaderSegment> secondarySegments;
+  final List<TimelinePage> pages;
+  final int currentPageIndex;
+
+  TimelinePage get currentPage => pages[currentPageIndex];
 
   Duration get totalDuration => end.difference(start);
 
   double get width => totalDuration.inMinutes * pixelsPerMinute;
+
+  double get currentPageStartOffset =>
+      currentPage.start.difference(start).inMinutes * pixelsPerMinute;
 
   double positionOf(DateTime value) {
     final clamped = value.isBefore(start)
@@ -68,120 +93,234 @@ class TimelineGeometry {
   }
 
   static TimelineGeometry fromAnchor(CalendarViewMode mode, DateTime anchor) {
+    final previousPage = _pageFor(mode, _moveAnchorBackward(mode, anchor));
+    final currentPage = _pageFor(mode, anchor);
+    final nextPage = _pageFor(mode, _moveAnchorForward(mode, anchor));
+    final start = previousPage.start;
+    final end = nextPage.end;
     switch (mode) {
       case CalendarViewMode.hours:
-        return _hours(anchor);
+        return _build(
+          mode: mode,
+          start: start,
+          end: end,
+          slot: const Duration(minutes: 15),
+          minLabelStep: const Duration(minutes: 15),
+          label: currentPage.label,
+          pixelsPerMinute: 3.2,
+          primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
+          currentPrimarySegments: _daySegments(
+            currentPage.start,
+            currentPage.end,
+            DateFormat('MMMM d, y'),
+          ),
+          secondarySegments: _segments(
+            start,
+            end,
+            const Duration(minutes: 15),
+            DateFormat('HH:mm'),
+          ),
+          pages: [previousPage, currentPage, nextPage],
+        );
       case CalendarViewMode.day:
-        return _day(anchor);
+        return _build(
+          mode: mode,
+          start: start,
+          end: end,
+          slot: const Duration(minutes: 15),
+          minLabelStep: const Duration(hours: 1),
+          label: currentPage.label,
+          pixelsPerMinute: 2.0,
+          primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
+          currentPrimarySegments: _daySegments(
+            currentPage.start,
+            currentPage.end,
+            DateFormat('MMMM d, y'),
+          ),
+          secondarySegments: _segments(
+            start,
+            end,
+            const Duration(hours: 1),
+            DateFormat('HH:mm'),
+          ),
+          pages: [previousPage, currentPage, nextPage],
+        );
       case CalendarViewMode.week:
-        return _week(anchor);
+        return _build(
+          mode: mode,
+          start: start,
+          end: end,
+          slot: const Duration(hours: 1),
+          minLabelStep: const Duration(days: 1),
+          label: currentPage.label,
+          pixelsPerMinute: 0.18,
+          primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
+          currentPrimarySegments: _monthSegments(
+            currentPage.start,
+            currentPage.end,
+            DateFormat('MMMM y'),
+          ),
+          secondarySegments: _segments(
+            start,
+            end,
+            const Duration(days: 1),
+            DateFormat('d'),
+          ),
+          pages: [previousPage, currentPage, nextPage],
+        );
       case CalendarViewMode.month:
-        return _month(anchor);
+        return _build(
+          mode: mode,
+          start: start,
+          end: end,
+          slot: const Duration(days: 1),
+          minLabelStep: const Duration(days: 1),
+          label: currentPage.label,
+          pixelsPerMinute: 0.07,
+          primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
+          currentPrimarySegments: _monthSegments(
+            currentPage.start,
+            currentPage.end,
+            DateFormat('MMMM y'),
+          ),
+          secondarySegments: _segments(
+            start,
+            end,
+            const Duration(days: 1),
+            DateFormat('d'),
+          ),
+          pages: [previousPage, currentPage, nextPage],
+        );
       case CalendarViewMode.year:
-        return _year(anchor);
+        return _build(
+          mode: mode,
+          start: start,
+          end: end,
+          slot: const Duration(days: 1),
+          minLabelStep: const Duration(days: 30),
+          label: currentPage.label,
+          pixelsPerMinute: 0.0085,
+          primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
+          currentPrimarySegments: _monthSegments(
+            currentPage.start,
+            currentPage.end,
+            DateFormat('MMMM y'),
+          ),
+          secondarySegments: _monthDaySegments(start, end, const [
+            2,
+            9,
+            16,
+            23,
+          ]),
+          pages: [previousPage, currentPage, nextPage],
+        );
     }
   }
 
-  static TimelineGeometry _hours(DateTime anchor) {
-    final start = anchor.startOfHour.subtract(const Duration(hours: 2));
-    final end = start.add(const Duration(hours: 6));
+  static TimelineGeometry _build({
+    required CalendarViewMode mode,
+    required DateTime start,
+    required DateTime end,
+    required Duration slot,
+    required Duration minLabelStep,
+    required String label,
+    required double pixelsPerMinute,
+    required List<HeaderSegment> primarySegments,
+    required List<HeaderSegment> currentPrimarySegments,
+    required List<HeaderSegment> secondarySegments,
+    required List<TimelinePage> pages,
+  }) {
     return TimelineGeometry(
-      mode: CalendarViewMode.hours,
+      mode: mode,
       start: start,
       end: end,
-      slot: const Duration(minutes: 15),
-      minLabelStep: const Duration(minutes: 15),
-      label:
-          '${DateFormat('EEE, MMM d').format(start)}  ${DateFormat('HH:mm').format(start)} - ${DateFormat('HH:mm').format(end)}',
-      pixelsPerMinute: 3.2,
-      primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(minutes: 15),
-        DateFormat('HH:mm'),
-      ),
+      slot: slot,
+      minLabelStep: minLabelStep,
+      label: label,
+      pixelsPerMinute: pixelsPerMinute,
+      primarySegments: primarySegments,
+      currentPrimarySegments: currentPrimarySegments,
+      secondarySegments: secondarySegments,
+      pages: pages,
+      currentPageIndex: 1,
     );
   }
 
-  static TimelineGeometry _day(DateTime anchor) {
-    final start = anchor.startOfDay;
-    final end = start.add(const Duration(days: 1));
-    return TimelineGeometry(
-      mode: CalendarViewMode.day,
-      start: start,
-      end: end,
-      slot: const Duration(minutes: 15),
-      minLabelStep: const Duration(hours: 1),
-      label: DateFormat('EEEE, MMMM d').format(start),
-      pixelsPerMinute: 2.0,
-      primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(hours: 1),
-        DateFormat('HH:mm'),
-      ),
-    );
+  static TimelinePage _pageFor(CalendarViewMode mode, DateTime anchor) {
+    switch (mode) {
+      case CalendarViewMode.hours:
+        final start = anchor.startOfHour.subtract(const Duration(hours: 2));
+        final end = start.add(const Duration(hours: 6));
+        return TimelinePage(
+          start: start,
+          end: end,
+          label:
+              '${DateFormat('EEE, MMM d').format(start)}  ${DateFormat('HH:mm').format(start)} - ${DateFormat('HH:mm').format(end)}',
+        );
+      case CalendarViewMode.day:
+        final start = anchor.startOfDay;
+        final end = start.add(const Duration(days: 1));
+        return TimelinePage(
+          start: start,
+          end: end,
+          label: DateFormat('EEEE, MMMM d').format(start),
+        );
+      case CalendarViewMode.week:
+        final start = anchor.startOfWeek;
+        final end = start.add(const Duration(days: 7));
+        return TimelinePage(
+          start: start,
+          end: end,
+          label:
+              '${DateFormat('MMM d').format(start)} - ${DateFormat('MMM d, y').format(end.subtract(const Duration(days: 1)))}',
+        );
+      case CalendarViewMode.month:
+        final start = anchor.startOfMonth;
+        final end = DateTime(anchor.year, anchor.month + 1);
+        return TimelinePage(
+          start: start,
+          end: end,
+          label: DateFormat('MMMM y').format(start),
+        );
+      case CalendarViewMode.year:
+        final start = anchor.startOfYear;
+        final end = DateTime(anchor.year + 1);
+        return TimelinePage(
+          start: start,
+          end: end,
+          label: DateFormat('y').format(start),
+        );
+    }
   }
 
-  static TimelineGeometry _week(DateTime anchor) {
-    final start = anchor.startOfWeek;
-    final end = start.add(const Duration(days: 7));
-    return TimelineGeometry(
-      mode: CalendarViewMode.week,
-      start: start,
-      end: end,
-      slot: const Duration(hours: 1),
-      minLabelStep: const Duration(days: 1),
-      label:
-          '${DateFormat('MMM d').format(start)} - ${DateFormat('MMM d, y').format(end.subtract(const Duration(days: 1)))}',
-      pixelsPerMinute: 0.18,
-      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(days: 1),
-        DateFormat('d'),
-      ),
-    );
+  static DateTime _moveAnchorForward(CalendarViewMode mode, DateTime anchor) {
+    switch (mode) {
+      case CalendarViewMode.hours:
+        return anchor.add(const Duration(hours: 6));
+      case CalendarViewMode.day:
+        return anchor.add(const Duration(days: 1));
+      case CalendarViewMode.week:
+        return anchor.add(const Duration(days: 7));
+      case CalendarViewMode.month:
+        return anchor.addMonths(1);
+      case CalendarViewMode.year:
+        return anchor.addYears(1);
+    }
   }
 
-  static TimelineGeometry _month(DateTime anchor) {
-    final start = anchor.startOfMonth;
-    final end = DateTime(anchor.year, anchor.month + 1);
-    return TimelineGeometry(
-      mode: CalendarViewMode.month,
-      start: start,
-      end: end,
-      slot: const Duration(days: 1),
-      minLabelStep: const Duration(days: 1),
-      label: DateFormat('MMMM y').format(start),
-      pixelsPerMinute: 0.07,
-      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
-      secondarySegments: _segments(
-        start,
-        end,
-        const Duration(days: 1),
-        DateFormat('d'),
-      ),
-    );
-  }
-
-  static TimelineGeometry _year(DateTime anchor) {
-    final start = anchor.startOfYear;
-    final end = DateTime(anchor.year + 1);
-    return TimelineGeometry(
-      mode: CalendarViewMode.year,
-      start: start,
-      end: end,
-      slot: const Duration(days: 1),
-      minLabelStep: const Duration(days: 30),
-      label: DateFormat('y').format(start),
-      pixelsPerMinute: 0.0085,
-      primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
-      secondarySegments: _monthDaySegments(start, end, const [2, 9, 16, 23]),
-    );
+  static DateTime _moveAnchorBackward(CalendarViewMode mode, DateTime anchor) {
+    switch (mode) {
+      case CalendarViewMode.hours:
+        return anchor.subtract(const Duration(hours: 6));
+      case CalendarViewMode.day:
+        return anchor.subtract(const Duration(days: 1));
+      case CalendarViewMode.week:
+        return anchor.subtract(const Duration(days: 7));
+      case CalendarViewMode.month:
+        return anchor.addMonths(-1);
+      case CalendarViewMode.year:
+        return anchor.addYears(-1);
+    }
   }
 
   static List<HeaderSegment> _segments(
@@ -280,33 +419,11 @@ class TimelineGeometry {
   }
 
   DateTime moveAnchorForward(DateTime anchor) {
-    switch (mode) {
-      case CalendarViewMode.hours:
-        return anchor.add(const Duration(hours: 6));
-      case CalendarViewMode.day:
-        return anchor.add(const Duration(days: 1));
-      case CalendarViewMode.week:
-        return anchor.add(const Duration(days: 7));
-      case CalendarViewMode.month:
-        return anchor.addMonths(1);
-      case CalendarViewMode.year:
-        return anchor.addYears(1);
-    }
+    return _moveAnchorForward(mode, anchor);
   }
 
   DateTime moveAnchorBackward(DateTime anchor) {
-    switch (mode) {
-      case CalendarViewMode.hours:
-        return anchor.subtract(const Duration(hours: 6));
-      case CalendarViewMode.day:
-        return anchor.subtract(const Duration(days: 1));
-      case CalendarViewMode.week:
-        return anchor.subtract(const Duration(days: 7));
-      case CalendarViewMode.month:
-        return anchor.addMonths(-1);
-      case CalendarViewMode.year:
-        return anchor.addYears(-1);
-    }
+    return _moveAnchorBackward(mode, anchor);
   }
 
   double minimumWidthForDuration(Duration duration) {

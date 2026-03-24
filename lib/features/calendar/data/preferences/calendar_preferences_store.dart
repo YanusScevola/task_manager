@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_viewport_state.dart';
+import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
 
 final calendarPreferencesStoreProvider = Provider<CalendarPreferencesStore>((
   ref,
@@ -21,13 +22,17 @@ class CalendarPreferencesStore {
       prefs.getString(_viewModeKey) ?? CalendarViewMode.week.name,
     );
     final anchorMillis = prefs.getInt(_anchorKey);
-    final horizontalOffset = prefs.getDouble(_horizontalOffsetKey) ?? 0;
+    final anchorDate = anchorMillis == null
+        ? DateTime.now()
+        : DateTime.fromMillisecondsSinceEpoch(anchorMillis);
+    final geometry = TimelineGeometry.fromAnchor(mode, anchorDate);
+    final horizontalOffset =
+        prefs.getDouble(_horizontalOffsetKey) ??
+        geometry.currentPageStartOffset;
     final verticalOffset = prefs.getDouble(_verticalOffsetKey) ?? 0;
     return CalendarViewportState(
       viewMode: mode,
-      anchorDate: anchorMillis == null
-          ? DateTime.now()
-          : DateTime.fromMillisecondsSinceEpoch(anchorMillis),
+      anchorDate: anchorDate,
       horizontalOffset: horizontalOffset,
       verticalOffset: verticalOffset,
     );

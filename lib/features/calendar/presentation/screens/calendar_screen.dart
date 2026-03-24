@@ -26,12 +26,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static const _headerHeight = 78.0;
   static const _rowHeight = 72.0;
   static const _rowGap = 12.0;
+  static const _headerScrollKey = Key('calendar_header_horizontal_scroll');
+  static const _bodyHorizontalScrollKey = Key(
+    'calendar_body_horizontal_scroll',
+  );
+  static const _bodyVerticalScrollKey = Key('calendar_body_vertical_scroll');
 
   late final ScrollController _headerScrollController;
   late final ScrollController _bodyHorizontalController;
   late final ScrollController _bodyVerticalController;
   bool _syncingHorizontal = false;
   bool _hydratedOffsets = false;
+  bool _suppressScrollHandlers = false;
+  bool _reanchoringHorizontally = false;
+  TimelineGeometry? _latestGeometry;
+  double _latestHorizontalScale = 1;
+  double _timelineViewportWidth = 0;
 
   @override
   void initState() {
@@ -41,6 +51,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _bodyVerticalController = ScrollController();
     _headerScrollController.addListener(_syncHeaderToBody);
     _bodyHorizontalController.addListener(_syncBodyToHeader);
+    _bodyVerticalController.addListener(_handleVerticalScroll);
   }
 
   @override
@@ -51,12 +62,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _bodyHorizontalController
       ..removeListener(_syncBodyToHeader)
       ..dispose();
-    _bodyVerticalController.dispose();
+    _bodyVerticalController
+      ..removeListener(_handleVerticalScroll)
+      ..dispose();
     super.dispose();
   }
 
   void _syncHeaderToBody() {
-    if (_syncingHorizontal || !_bodyHorizontalController.hasClients) {
+    if (_syncingHorizontal ||
+        _suppressScrollHandlers ||
+        _reanchoringHorizontally ||
+        !_bodyHorizontalController.hasClients) {
       return;
     }
     _syncingHorizontal = true;
@@ -67,10 +83,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
     );
     _syncingHorizontal = false;
+    _handleHorizontalViewportChanged();
   }
 
   void _syncBodyToHeader() {
-    if (_syncingHorizontal || !_headerScrollController.hasClients) {
+    if (_syncingHorizontal ||
+        _suppressScrollHandlers ||
+        _reanchoringHorizontally ||
+        !_headerScrollController.hasClients) {
       return;
     }
     _syncingHorizontal = true;
@@ -81,25 +101,160 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
     );
     _syncingHorizontal = false;
+    _handleHorizontalViewportChanged();
+  }
+
+  void _handleVerticalScroll() {
+    if (_suppressScrollHandlers || _reanchoringHorizontally) {
+      return;
+    }
+    _persistViewportOffsets();
+  }
+
+  void _handleHorizontalViewportChanged() {
+    if (_suppressScrollHandlers || _reanchoringHorizontally) {
+      return;
+    }
+    _persistViewportOffsets();
+    _maybeRepaginate();
+  }
+
+  void _persistViewportOffsets() {
+    ref
+        .read(calendarControllerProvider.notifier)
+        .updateScrollOffsets(
+          horizontalOffset: _bodyHorizontalController.hasClients
+              ? _bodyHorizontalController.offset
+              : null,
+          verticalOffset: _bodyVerticalController.hasClients
+              ? _bodyVerticalController.offset
+              : null,
+        );
+  }
+
+  void _maybeRepaginate() {
+    final geometry = _latestGeometry;
+    if (geometry == null || !_bodyHorizontalController.hasClients) {
+      return;
+    }
+    final viewportDimension =
+        _bodyHorizontalController.position.viewportDimension;
+    if (viewportDimension <= 0) {
+      return;
+    }
+    final centerOffset =
+        _bodyHorizontalController.offset + viewportDimension / 2;
+    final centerDate = geometry.dateTimeForOffset(
+      centerOffset / _latestHorizontalScale,
+    );
+    if (centerDate.isBefore(geometry.currentPage.start)) {
+      _reanchorAround(centerDate, -1);
+      return;
+    }
+    if (!centerDate.isBefore(geometry.currentPage.end)) {
+      _reanchorAround(centerDate, 1);
+    }
+  }
+
+  void _reanchorAround(DateTime preservedCenterDate, int direction) {
+    if (_reanchoringHorizontally) {
+      return;
+    }
+    _reanchoringHorizontally = true;
+    ref.read(calendarControllerProvider.notifier).shiftAnchorByPages(direction);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final geometry = ref.read(timelineGeometryProvider);
+      final horizontalScale = _timelineHorizontalScale(
+        geometry,
+        _timelineViewportWidth,
+      );
+      final viewportDimension = _bodyHorizontalController.hasClients
+          ? _bodyHorizontalController.position.viewportDimension
+          : 0.0;
+      final targetOffset =
+          geometry.positionOf(preservedCenterDate) * horizontalScale -
+          viewportDimension / 2;
+      _jumpToOffsets(horizontalOffset: targetOffset, persist: true);
+      _reanchoringHorizontally = false;
+    });
+  }
+
+  void _alignToCurrentPageStart() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final geometry = ref.read(timelineGeometryProvider);
+      final horizontalScale = _timelineHorizontalScale(
+        geometry,
+        _timelineViewportWidth,
+      );
+      _jumpToOffsets(
+        horizontalOffset: geometry.currentPageStartOffset * horizontalScale,
+        persist: true,
+      );
+    });
+  }
+
+  void _jumpToOffsets({
+    double? horizontalOffset,
+    double? verticalOffset,
+    bool persist = false,
+  }) {
+    _suppressScrollHandlers = true;
+    try {
+      if (horizontalOffset != null && _bodyHorizontalController.hasClients) {
+        final clamped = horizontalOffset
+            .clamp(0, _bodyHorizontalController.position.maxScrollExtent)
+            .toDouble();
+        _bodyHorizontalController.jumpTo(clamped);
+      }
+      if (horizontalOffset != null && _headerScrollController.hasClients) {
+        final clamped = horizontalOffset
+            .clamp(0, _headerScrollController.position.maxScrollExtent)
+            .toDouble();
+        _headerScrollController.jumpTo(clamped);
+      }
+      if (verticalOffset != null && _bodyVerticalController.hasClients) {
+        final clamped = verticalOffset
+            .clamp(0, _bodyVerticalController.position.maxScrollExtent)
+            .toDouble();
+        _bodyVerticalController.jumpTo(clamped);
+      }
+    } finally {
+      _suppressScrollHandlers = false;
+    }
+    if (persist) {
+      _persistViewportOffsets();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenState = ref.watch(calendarControllerProvider);
+    final ready = ref.watch(
+      calendarControllerProvider.select((state) => state.ready),
+    );
+    final selectedMode = ref.watch(
+      calendarControllerProvider.select((state) => state.viewport.viewMode),
+    );
+    final syncInProgress = ref.watch(
+      calendarControllerProvider.select((state) => state.syncInProgress),
+    );
     final geometry = ref.watch(timelineGeometryProvider);
     final occurrencesValue = ref.watch(visibleOccurrencesProvider);
     final sourcesValue = ref.watch(calendarSyncSourcesProvider);
     final repository = ref.watch(calendarRepositoryProvider);
 
-    if (screenState.ready && !_hydratedOffsets) {
+    if (ready && !_hydratedOffsets) {
+      final viewport = ref.read(calendarControllerProvider).viewport;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) {
           return;
         }
-        _jumpToSavedOffsets(
-          screenState.viewport.horizontalOffset,
-          screenState.viewport.verticalOffset,
-        );
+        _jumpToSavedOffsets(viewport.horizontalOffset, viewport.verticalOffset);
       });
       _hydratedOffsets = true;
     }
@@ -114,25 +269,37 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               colors: [Color(0xFF101318), AppTheme.background],
             ),
           ),
-          child: screenState.ready
+          child: ready
               ? Column(
                   children: [
                     _CalendarTopBar(
                       geometry: geometry,
-                      selectedMode: screenState.viewport.viewMode,
-                      syncInProgress: screenState.syncInProgress,
-                      onPrevious: ref
-                          .read(calendarControllerProvider.notifier)
-                          .goBackward,
-                      onNext: ref
-                          .read(calendarControllerProvider.notifier)
-                          .goForward,
-                      onToday: ref
-                          .read(calendarControllerProvider.notifier)
-                          .goToToday,
-                      onModeSelected: ref
-                          .read(calendarControllerProvider.notifier)
-                          .setViewMode,
+                      selectedMode: selectedMode,
+                      syncInProgress: syncInProgress,
+                      onPrevious: () {
+                        ref
+                            .read(calendarControllerProvider.notifier)
+                            .goBackward();
+                        _alignToCurrentPageStart();
+                      },
+                      onNext: () {
+                        ref
+                            .read(calendarControllerProvider.notifier)
+                            .goForward();
+                        _alignToCurrentPageStart();
+                      },
+                      onToday: () {
+                        ref
+                            .read(calendarControllerProvider.notifier)
+                            .goToToday();
+                        _alignToCurrentPageStart();
+                      },
+                      onModeSelected: (mode) {
+                        ref
+                            .read(calendarControllerProvider.notifier)
+                            .setViewMode(mode);
+                        _alignToCurrentPageStart();
+                      },
                       onSourcesTap: () {
                         final sources =
                             sourcesValue.value ?? const <CalendarSyncSource>[];
@@ -142,7 +309,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           isScrollControlled: true,
                           builder: (context) => SyncSourcesSheet(
                             sources: sources,
-                            syncInProgress: screenState.syncInProgress,
+                            syncInProgress: syncInProgress,
                             onSync: () {
                               Navigator.of(context).pop();
                               ref
@@ -208,6 +375,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           timelineViewportWidth,
         );
         final timelineWidth = geometry.width * horizontalScale;
+        _latestGeometry = geometry;
+        _latestHorizontalScale = horizontalScale;
+        _timelineViewportWidth = timelineViewportWidth;
 
         return Column(
           children: [
@@ -231,6 +401,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     dragDevices: PointerDeviceKind.values.toSet(),
                   ),
                   child: SingleChildScrollView(
+                    key: _headerScrollKey,
                     controller: _headerScrollController,
                     scrollDirection: Axis.horizontal,
                     child: SizedBox(
@@ -295,6 +466,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               notification.metrics.axis == Axis.horizontal,
                           thumbVisibility: true,
                           child: SingleChildScrollView(
+                            key: _bodyHorizontalScrollKey,
                             controller: _bodyHorizontalController,
                             scrollDirection: Axis.horizontal,
                             child: SizedBox(
@@ -305,6 +477,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ScrollbarOrientation.right,
                                 thumbVisibility: true,
                                 child: SingleChildScrollView(
+                                  key: _bodyVerticalScrollKey,
                                   controller: _bodyVerticalController,
                                   padding: const EdgeInsets.fromLTRB(
                                     0,
@@ -464,30 +637,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _jumpToSavedOffsets(double horizontalOffset, double verticalOffset) {
-    if (_bodyHorizontalController.hasClients) {
-      _bodyHorizontalController.jumpTo(
-        horizontalOffset.clamp(
-          0,
-          _bodyHorizontalController.position.maxScrollExtent,
-        ),
-      );
-    }
-    if (_headerScrollController.hasClients) {
-      _headerScrollController.jumpTo(
-        horizontalOffset.clamp(
-          0,
-          _headerScrollController.position.maxScrollExtent,
-        ),
-      );
-    }
-    if (_bodyVerticalController.hasClients) {
-      _bodyVerticalController.jumpTo(
-        verticalOffset.clamp(
-          0,
-          _bodyVerticalController.position.maxScrollExtent,
-        ),
-      );
-    }
+    _jumpToOffsets(
+      horizontalOffset: horizontalOffset,
+      verticalOffset: verticalOffset,
+      persist: false,
+    );
   }
 
   Future<void> _createTask(
@@ -746,15 +900,8 @@ class _CalendarTopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
+        spacing: 12,
         children: [
-          Text(
-            'Task timeline planner',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.8,
-            ),
-          ),
           if (isCompact) ...[
             periodCard,
             controls,
@@ -806,7 +953,12 @@ class _HeaderPainter extends CustomPainter {
 
     for (final segment in geometry.primarySegments) {
       final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), primaryPaint);
+      canvas.drawLine(Offset(dx, 32), Offset(dx, size.height), primaryPaint);
+    }
+
+    for (final segment in geometry.currentPrimarySegments) {
+      final dx = geometry.positionOf(segment.start) * horizontalScale;
+      canvas.drawLine(Offset(dx, 0), Offset(dx, 32), primaryPaint);
       primaryText.text = TextSpan(
         text: segment.label,
         style: const TextStyle(
