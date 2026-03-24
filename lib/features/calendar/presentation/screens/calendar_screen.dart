@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,10 @@ import 'package:task_manager_app/features/calendar/domain/services/timeline_geom
 import 'package:task_manager_app/features/calendar/presentation/controllers/calendar_controller.dart';
 import 'package:task_manager_app/features/calendar/presentation/widgets/sync_sources_sheet.dart';
 import 'package:task_manager_app/features/calendar/presentation/widgets/task_editor_dialog.dart';
+
+const _headerPrimaryRowHeight = 32.0;
+const _headerPrimaryLabelLeftPadding = 8.0;
+const _headerPrimaryLabelTopPadding = 10.0;
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -198,6 +203,39 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     });
   }
 
+  void _alignNowIndicatorToCenter({
+    double? verticalOffset,
+    bool persist = true,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_bodyHorizontalController.hasClients) {
+        return;
+      }
+      final geometry = ref.read(timelineGeometryProvider);
+      final now = DateTime.now();
+      if (now.isBefore(geometry.start) || !now.isBefore(geometry.end)) {
+        _jumpToOffsets(verticalOffset: verticalOffset, persist: persist);
+        return;
+      }
+      final horizontalScale = _timelineHorizontalScale(
+        geometry,
+        _timelineViewportWidth,
+      );
+      final viewportDimension =
+          _bodyHorizontalController.position.viewportDimension;
+      if (viewportDimension <= 0) {
+        return;
+      }
+      final targetOffset =
+          geometry.positionOf(now) * horizontalScale - viewportDimension / 2;
+      _jumpToOffsets(
+        horizontalOffset: targetOffset,
+        verticalOffset: verticalOffset,
+        persist: persist,
+      );
+    });
+  }
+
   void _jumpToOffsets({
     double? horizontalOffset,
     double? verticalOffset,
@@ -251,10 +289,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final viewport = ref.read(calendarControllerProvider).viewport;
       _hydratedOffsets = true;
       _initialViewportApplied = false;
-      _restoreInitialViewport(
-        horizontalOffset: viewport.horizontalOffset,
-        verticalOffset: viewport.verticalOffset,
-      );
+      _restoreInitialViewport(verticalOffset: viewport.verticalOffset);
     }
 
     return Scaffold(
@@ -290,7 +325,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         ref
                             .read(calendarControllerProvider.notifier)
                             .goToToday();
-                        _alignToCurrentPageStart();
+                        _alignNowIndicatorToCenter();
                       },
                       onModeSelected: (mode) {
                         ref
@@ -401,25 +436,37 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
-                child: ScrollConfiguration(
-                  behavior: const MaterialScrollBehavior().copyWith(
-                    dragDevices: PointerDeviceKind.values.toSet(),
-                  ),
-                  child: SingleChildScrollView(
-                    key: _headerScrollKey,
-                    controller: _headerScrollController,
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: timelineWidth,
-                      height: _headerHeight,
-                      child: CustomPaint(
-                        painter: _HeaderPainter(
-                          geometry: geometry,
-                          horizontalScale: horizontalScale,
+                child: Stack(
+                  children: [
+                    ScrollConfiguration(
+                      behavior: const MaterialScrollBehavior().copyWith(
+                        dragDevices: PointerDeviceKind.values.toSet(),
+                      ),
+                      child: SingleChildScrollView(
+                        key: _headerScrollKey,
+                        controller: _headerScrollController,
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: timelineWidth,
+                          height: _headerHeight,
+                          child: CustomPaint(
+                            painter: _HeaderPainter(
+                              geometry: geometry,
+                              horizontalScale: horizontalScale,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Positioned.fill(
+                      child: _StickyPrimaryHeaderRow(
+                        geometry: geometry,
+                        horizontalScale: horizontalScale,
+                        scrollController: _headerScrollController,
+                        viewportWidth: timelineViewportWidth,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -641,31 +688,40 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  void _jumpToSavedOffsets(double horizontalOffset, double verticalOffset) {
-    _jumpToOffsets(
-      horizontalOffset: horizontalOffset,
-      verticalOffset: verticalOffset,
-      persist: false,
-    );
-  }
-
-  void _restoreInitialViewport({
-    required double horizontalOffset,
-    required double verticalOffset,
-  }) {
+  void _restoreInitialViewport({required double verticalOffset}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
       if (!_bodyHorizontalController.hasClients ||
           !_headerScrollController.hasClients) {
-        _restoreInitialViewport(
-          horizontalOffset: horizontalOffset,
-          verticalOffset: verticalOffset,
-        );
+        _restoreInitialViewport(verticalOffset: verticalOffset);
         return;
       }
-      _jumpToSavedOffsets(horizontalOffset, verticalOffset);
+      final geometry = ref.read(timelineGeometryProvider);
+      final now = DateTime.now();
+      if (now.isBefore(geometry.start) || !now.isBefore(geometry.end)) {
+        ref.read(calendarControllerProvider.notifier).goToToday();
+        _restoreInitialViewport(verticalOffset: verticalOffset);
+        return;
+      }
+      final horizontalScale = _timelineHorizontalScale(
+        geometry,
+        _timelineViewportWidth,
+      );
+      final viewportDimension =
+          _bodyHorizontalController.position.viewportDimension;
+      if (viewportDimension <= 0) {
+        _restoreInitialViewport(verticalOffset: verticalOffset);
+        return;
+      }
+      final targetOffset =
+          geometry.positionOf(now) * horizontalScale - viewportDimension / 2;
+      _jumpToOffsets(
+        horizontalOffset: targetOffset,
+        verticalOffset: verticalOffset,
+        persist: true,
+      );
       if (!_initialViewportApplied) {
         setState(() {
           _initialViewportApplied = true;
@@ -963,14 +1019,17 @@ class _HeaderPainter extends CustomPainter {
     final secondaryPaint = Paint()
       ..color = AppTheme.grid
       ..strokeWidth = 1;
-    final primaryText = TextPainter(textDirection: TextDirection.ltr);
     final secondaryText = TextPainter(textDirection: TextDirection.ltr);
 
     canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
 
     for (final segment in geometry.secondarySegments) {
       final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 32), Offset(dx, size.height), secondaryPaint);
+      canvas.drawLine(
+        Offset(dx, _headerPrimaryRowHeight),
+        Offset(dx, size.height),
+        secondaryPaint,
+      );
       secondaryText.text = TextSpan(
         text: segment.label,
         style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
@@ -979,26 +1038,19 @@ class _HeaderPainter extends CustomPainter {
       secondaryText.paint(canvas, Offset(dx + 6, 44));
     }
 
-    canvas.drawLine(Offset(0, 32), Offset(size.width, 32), primaryPaint);
+    canvas.drawLine(
+      Offset(0, _headerPrimaryRowHeight),
+      Offset(size.width, _headerPrimaryRowHeight),
+      primaryPaint,
+    );
 
     for (final segment in geometry.primarySegments) {
       final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 32), Offset(dx, size.height), primaryPaint);
-    }
-
-    for (final segment in geometry.primarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 0), Offset(dx, 32), primaryPaint);
-      primaryText.text = TextSpan(
-        text: segment.label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
-        ),
+      canvas.drawLine(
+        Offset(dx, _headerPrimaryRowHeight),
+        Offset(dx, size.height),
+        primaryPaint,
       );
-      primaryText.layout(maxWidth: 140);
-      primaryText.paint(canvas, Offset(dx + 8, 10));
     }
 
     if (DateTime.now().isAfter(geometry.start) &&
@@ -1024,6 +1076,161 @@ class _HeaderPainter extends CustomPainter {
     return oldDelegate.geometry != geometry ||
         oldDelegate.horizontalScale != horizontalScale;
   }
+}
+
+class _StickyPrimaryHeaderRow extends StatelessWidget {
+  const _StickyPrimaryHeaderRow({
+    required this.geometry,
+    required this.horizontalScale,
+    required this.scrollController,
+    required this.viewportWidth,
+  });
+
+  final TimelineGeometry geometry;
+  final double horizontalScale;
+  final ScrollController scrollController;
+  final double viewportWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: scrollController,
+        builder: (context, child) {
+          final scrollOffset = scrollController.hasClients
+              ? scrollController.offset
+              : 0.0;
+          final layouts = stickyPrimaryHeaderLayouts(
+            geometry: geometry,
+            horizontalScale: horizontalScale,
+            scrollOffset: scrollOffset,
+            viewportWidth: viewportWidth,
+          );
+          return Stack(
+            children: [
+              for (final layout in layouts)
+                Positioned(
+                  left: layout.left,
+                  top: 0,
+                  width: layout.width,
+                  height: _headerPrimaryRowHeight,
+                  child: ClipRect(
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: AppTheme.border),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          left: _headerPrimaryLabelLeftPadding,
+                          top: _headerPrimaryLabelTopPadding,
+                        ),
+                        child: Text(
+                          layout.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          softWrap: false,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+@visibleForTesting
+class StickyPrimaryHeaderSegmentLayout {
+  const StickyPrimaryHeaderSegmentLayout({
+    required this.label,
+    required this.left,
+    required this.width,
+  });
+
+  final String label;
+  final double left;
+  final double width;
+}
+
+@visibleForTesting
+List<StickyPrimaryHeaderSegmentLayout> stickyPrimaryHeaderLayouts({
+  required TimelineGeometry geometry,
+  required double horizontalScale,
+  required double scrollOffset,
+  required double viewportWidth,
+}) {
+  if (viewportWidth <= 0 || geometry.primarySegments.isEmpty) {
+    return const [];
+  }
+
+  var activeSegmentIndex = 0;
+  for (var index = 0; index < geometry.primarySegments.length; index++) {
+    final segment = geometry.primarySegments[index];
+    final segmentStart = geometry.positionOf(segment.start) * horizontalScale;
+    if (segmentStart <= scrollOffset) {
+      activeSegmentIndex = index;
+      continue;
+    }
+    break;
+  }
+
+  final layouts = <StickyPrimaryHeaderSegmentLayout>[];
+
+  void addLayout({
+    required HeaderSegment segment,
+    required double left,
+    required double width,
+  }) {
+    if (width <= 0) {
+      return;
+    }
+    layouts.add(
+      StickyPrimaryHeaderSegmentLayout(
+        label: segment.label,
+        left: left,
+        width: width,
+      ),
+    );
+  }
+
+  final activeSegment = geometry.primarySegments[activeSegmentIndex];
+  final activeSegmentEnd =
+      geometry.positionOf(activeSegment.end) * horizontalScale;
+  addLayout(
+    segment: activeSegment,
+    left: 0,
+    width: math.min(viewportWidth, activeSegmentEnd - scrollOffset),
+  );
+
+  for (
+    var index = activeSegmentIndex + 1;
+    index < geometry.primarySegments.length;
+    index++
+  ) {
+    final segment = geometry.primarySegments[index];
+    final left =
+        geometry.positionOf(segment.start) * horizontalScale - scrollOffset;
+    if (left >= viewportWidth) {
+      break;
+    }
+    final right = math.min(
+      viewportWidth,
+      geometry.positionOf(segment.end) * horizontalScale - scrollOffset,
+    );
+    addLayout(segment: segment, left: left, width: right - left);
+  }
+
+  return layouts;
 }
 
 class _TimelineGridPainter extends CustomPainter {

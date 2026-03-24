@@ -15,6 +15,7 @@ import 'package:task_manager_app/features/calendar/domain/entities/task_priority
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
 import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
 import 'package:task_manager_app/features/calendar/presentation/controllers/calendar_controller.dart';
+import 'package:task_manager_app/features/calendar/presentation/screens/calendar_screen.dart';
 
 void main() {
   testWidgets('calendar screen smoke test', (tester) async {
@@ -39,6 +40,45 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
+  });
+
+  test('primary header row stays sticky until the next segment', () {
+    final geometry = TimelineGeometry.fromAnchor(
+      CalendarViewMode.year,
+      DateTime(2000, 3, 24),
+      bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
+
+    final initialLayouts = stickyPrimaryHeaderLayouts(
+      geometry: geometry,
+      horizontalScale: 1,
+      scrollOffset: 0,
+      viewportWidth: 500,
+    );
+    expect(initialLayouts.first.label, 'January 1996');
+    expect(initialLayouts.first.left, 0);
+
+    final withinJanuaryLayouts = stickyPrimaryHeaderLayouts(
+      geometry: geometry,
+      horizontalScale: 1,
+      scrollOffset: 150,
+      viewportWidth: 500,
+    );
+    expect(withinJanuaryLayouts.first.label, 'January 1996');
+    expect(withinJanuaryLayouts.first.left, 0);
+    expect(withinJanuaryLayouts.first.width, closeTo(229.44, 0.5));
+    expect(withinJanuaryLayouts[1].label, 'February 1996');
+    expect(withinJanuaryLayouts[1].left, closeTo(229.44, 0.5));
+
+    final withinFebruaryLayouts = stickyPrimaryHeaderLayouts(
+      geometry: geometry,
+      horizontalScale: 1,
+      scrollOffset: 400,
+      viewportWidth: 500,
+    );
+    expect(withinFebruaryLayouts.first.label, 'February 1996');
+    expect(withinFebruaryLayouts.first.left, 0);
+    expect(withinFebruaryLayouts.first.width, closeTo(334.56, 0.5));
   });
 
   test('controller shifts anchor by buffered pages for repagination', () async {
