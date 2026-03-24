@@ -25,7 +25,11 @@ class CalendarPreferencesStore {
     final anchorDate = anchorMillis == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(anchorMillis);
-    final geometry = TimelineGeometry.fromAnchor(mode, anchorDate);
+    final geometry = TimelineGeometry.fromAnchor(
+      mode,
+      anchorDate,
+      bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
     final horizontalOffset =
         prefs.getDouble(_horizontalOffsetKey) ??
         geometry.currentPageStartOffset;

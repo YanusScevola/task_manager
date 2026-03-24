@@ -53,6 +53,18 @@ class PageCacheUpdate {
   final int currentPageIndex;
 }
 
+class _BufferedPageCacheState {
+  const _BufferedPageCacheState({
+    required this.pages,
+    required this.currentPageIndex,
+    required this.pagesChanged,
+  });
+
+  final List<TimelinePage> pages;
+  final int currentPageIndex;
+  final bool pagesChanged;
+}
+
 final recurrenceExpanderProvider = Provider(
   (ref) => const RecurrenceExpander(),
 );
@@ -102,6 +114,8 @@ final visibleOccurrencesProvider =
     });
 
 class CalendarController extends StateNotifier<CalendarScreenState> {
+  static const _pageLoadBatchSize = 4;
+
   CalendarController({
     required CalendarRepository repository,
     required CalendarPreferencesStore preferencesStore,
@@ -113,11 +127,8 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
              viewMode: CalendarViewMode.week,
              anchorDate: DateTime.now(),
            ),
-           pages: TimelineGeometry.initialPagesForAnchor(
-             CalendarViewMode.week,
-             DateTime.now(),
-           ),
-           currentPageIndex: 1,
+           pages: _initialPagesForAnchor(CalendarViewMode.week, DateTime.now()),
+           currentPageIndex: timelineInteractiveBufferedPageCount,
            ready: false,
          ),
        ) {
@@ -132,11 +143,8 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final saved = await _preferencesStore.load();
     state = state.copyWith(
       viewport: saved,
-      pages: TimelineGeometry.initialPagesForAnchor(
-        saved.viewMode,
-        saved.anchorDate,
-      ),
-      currentPageIndex: 1,
+      pages: _initialPagesForAnchor(saved.viewMode, saved.anchorDate),
+      currentPageIndex: timelineInteractiveBufferedPageCount,
       ready: true,
     );
     await _repository.seedDemoData();
@@ -153,8 +161,8 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final anchorDate = state.viewport.anchorDate;
     state = state.copyWith(
       viewport: state.viewport.copyWith(viewMode: mode, anchorDate: anchorDate),
-      pages: TimelineGeometry.initialPagesForAnchor(mode, anchorDate),
-      currentPageIndex: 1,
+      pages: _initialPagesForAnchor(mode, anchorDate),
+      currentPageIndex: timelineInteractiveBufferedPageCount,
     );
     _persist();
   }
@@ -163,11 +171,8 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final anchorDate = DateTime.now();
     state = state.copyWith(
       viewport: state.viewport.copyWith(anchorDate: anchorDate),
-      pages: TimelineGeometry.initialPagesForAnchor(
-        state.viewport.viewMode,
-        anchorDate,
-      ),
-      currentPageIndex: 1,
+      pages: _initialPagesForAnchor(state.viewport.viewMode, anchorDate),
+      currentPageIndex: timelineInteractiveBufferedPageCount,
     );
     _persist();
   }
@@ -206,9 +211,14 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
         currentPageIndex += 1;
       }
     }
-    _setPageCacheState(
+    final bufferedState = _ensureBufferedAroundIndex(
       pages: pages,
       currentPageIndex: currentPageIndex,
+      mode: mode,
+    );
+    _setPageCacheState(
+      pages: bufferedState.pages,
+      currentPageIndex: bufferedState.currentPageIndex,
       persistImmediately: true,
     );
   }
@@ -228,30 +238,27 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       pagesChanged = true;
     }
 
-    final edgePageIndex = _indexOfPageContaining(pages, date);
-    if (edgePageIndex == 0) {
-      pages = [_previousPageFor(pages.first, mode), ...pages];
-      pagesChanged = true;
-    }
-    if (edgePageIndex == pages.length - 1) {
-      pages = [...pages, _nextPageFor(pages.last, mode)];
-      pagesChanged = true;
-    }
-
     final targetPageIndex =
         _indexOfPageContaining(pages, date) ?? state.currentPageIndex;
-    if (pagesChanged || targetPageIndex != state.currentPageIndex) {
+    final bufferedState = _ensureBufferedAroundIndex(
+      pages: pages,
+      currentPageIndex: targetPageIndex,
+      mode: mode,
+    );
+    final didChangePages = pagesChanged || bufferedState.pagesChanged;
+    if (didChangePages ||
+        bufferedState.currentPageIndex != state.currentPageIndex) {
       _setPageCacheState(
-        pages: pages,
-        currentPageIndex: targetPageIndex,
+        pages: bufferedState.pages,
+        currentPageIndex: bufferedState.currentPageIndex,
         persistImmediately: false,
       );
       _scheduleOffsetPersist();
     }
 
     return PageCacheUpdate(
-      pagesChanged: pagesChanged,
-      currentPageIndex: targetPageIndex,
+      pagesChanged: didChangePages,
+      currentPageIndex: bufferedState.currentPageIndex,
     );
   }
 
@@ -310,6 +317,49 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     return TimelineGeometry.pageFor(
       mode,
       TimelineGeometry.moveAnchorForwardForMode(mode, page.anchor),
+    );
+  }
+
+  static List<TimelinePage> _initialPagesForAnchor(
+    CalendarViewMode mode,
+    DateTime anchor,
+  ) {
+    return TimelineGeometry.initialPagesForAnchor(
+      mode,
+      anchor,
+      bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
+  }
+
+  _BufferedPageCacheState _ensureBufferedAroundIndex({
+    required List<TimelinePage> pages,
+    required int currentPageIndex,
+    required CalendarViewMode mode,
+  }) {
+    var nextPages = List<TimelinePage>.of(pages);
+    var nextCurrentPageIndex = currentPageIndex;
+    var pagesChanged = false;
+
+    while (nextCurrentPageIndex < timelineInteractiveBufferedPageCount) {
+      for (var index = 0; index < _pageLoadBatchSize; index++) {
+        nextPages = [_previousPageFor(nextPages.first, mode), ...nextPages];
+        nextCurrentPageIndex += 1;
+      }
+      pagesChanged = true;
+    }
+
+    while (nextPages.length - 1 - nextCurrentPageIndex <
+        timelineInteractiveBufferedPageCount) {
+      for (var index = 0; index < _pageLoadBatchSize; index++) {
+        nextPages = [...nextPages, _nextPageFor(nextPages.last, mode)];
+      }
+      pagesChanged = true;
+    }
+
+    return _BufferedPageCacheState(
+      pages: nextPages,
+      currentPageIndex: nextCurrentPageIndex,
+      pagesChanged: pagesChanged,
     );
   }
 

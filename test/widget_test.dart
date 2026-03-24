@@ -51,6 +51,7 @@ void main() {
         horizontalOffset: TimelineGeometry.fromAnchor(
           CalendarViewMode.day,
           DateTime(2026, 3, 24),
+          bufferedPageCount: timelineInteractiveBufferedPageCount,
         ).currentPageStartOffset,
       ),
     );
@@ -60,19 +61,19 @@ void main() {
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-    expect(controller.state.pages, hasLength(3));
+    expect(controller.state.pages, hasLength(13));
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 26));
-    expect(controller.state.pages, hasLength(4));
+    expect(controller.state.pages, hasLength(13));
 
     controller.shiftAnchorByPages(-1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-    expect(controller.state.pages, hasLength(4));
+    expect(controller.state.pages, hasLength(13));
 
     controller.shiftAnchorByPages(-1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-    expect(controller.state.pages, hasLength(4));
+    expect(controller.state.pages, hasLength(13));
 
     await controller.syncVisibleRange();
     expect(repository.lastSyncStart, DateTime(2026, 3, 23));
@@ -98,21 +99,21 @@ void main() {
       );
       expect(rightEdgeUpdate.pagesChanged, isTrue);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-      expect(controller.state.pages, hasLength(4));
+      expect(controller.state.pages, hasLength(13));
 
       final returnUpdate = controller.ensurePageForDate(
         DateTime(2026, 3, 24, 12),
       );
       expect(returnUpdate.pagesChanged, isFalse);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-      expect(controller.state.pages, hasLength(4));
+      expect(controller.state.pages, hasLength(13));
 
       final leftEdgeUpdate = controller.ensurePageForDate(
         DateTime(2026, 3, 23, 12),
       );
       expect(leftEdgeUpdate.pagesChanged, isTrue);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 23));
-      expect(controller.state.pages, hasLength(5));
+      expect(controller.state.pages, hasLength(17));
     },
   );
 }
@@ -128,6 +129,7 @@ class _FakeCalendarPreferencesStore extends CalendarPreferencesStore {
            TimelineGeometry.fromAnchor(
              viewMode,
              anchorDate ?? DateTime(2026, 3, 24),
+             bufferedPageCount: timelineInteractiveBufferedPageCount,
            ).currentPageStartOffset;
 
   final CalendarViewMode viewMode;

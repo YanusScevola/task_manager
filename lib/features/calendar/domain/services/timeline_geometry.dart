@@ -4,6 +4,9 @@ import 'package:intl/intl.dart';
 import 'package:task_manager_app/core/utils/date_time_extensions.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 
+const timelineDefaultBufferedPageCount = 1;
+const timelineInteractiveBufferedPageCount = 4;
+
 class HeaderSegment {
   const HeaderSegment({
     required this.label,
@@ -94,8 +97,16 @@ class TimelineGeometry {
     return Duration(minutes: (dx / pixelsPerMinute).round());
   }
 
-  static TimelineGeometry fromAnchor(CalendarViewMode mode, DateTime anchor) {
-    return fromPages(mode, initialPagesForAnchor(mode, anchor), 1);
+  static TimelineGeometry fromAnchor(
+    CalendarViewMode mode,
+    DateTime anchor, {
+    int bufferedPageCount = timelineDefaultBufferedPageCount,
+  }) {
+    return fromPages(
+      mode,
+      initialPagesForAnchor(mode, anchor, bufferedPageCount: bufferedPageCount),
+      bufferedPageCount,
+    );
   }
 
   static TimelineGeometry fromPages(
@@ -234,12 +245,18 @@ class TimelineGeometry {
 
   static List<TimelinePage> initialPagesForAnchor(
     CalendarViewMode mode,
-    DateTime anchor,
-  ) {
-    final previousPage = pageFor(mode, moveAnchorBackwardForMode(mode, anchor));
-    final currentPage = pageFor(mode, anchor);
-    final nextPage = pageFor(mode, moveAnchorForwardForMode(mode, anchor));
-    return [previousPage, currentPage, nextPage];
+    DateTime anchor, {
+    int bufferedPageCount = timelineDefaultBufferedPageCount,
+  }) {
+    final pages = <TimelinePage>[];
+    for (
+      var offset = -bufferedPageCount;
+      offset <= bufferedPageCount;
+      offset++
+    ) {
+      pages.add(pageFor(mode, _shiftAnchorByPages(mode, anchor, offset)));
+    }
+    return pages;
   }
 
   static TimelineGeometry _build({
@@ -322,6 +339,23 @@ class TimelineGeometry {
           label: DateFormat('y').format(start),
         );
     }
+  }
+
+  static DateTime _shiftAnchorByPages(
+    CalendarViewMode mode,
+    DateTime anchor,
+    int delta,
+  ) {
+    if (delta == 0) {
+      return anchor;
+    }
+    var shifted = anchor;
+    for (var index = 0; index < delta.abs(); index++) {
+      shifted = delta.isNegative
+          ? moveAnchorBackwardForMode(mode, shifted)
+          : moveAnchorForwardForMode(mode, shifted);
+    }
+    return shifted;
   }
 
   static DateTime moveAnchorForwardForMode(

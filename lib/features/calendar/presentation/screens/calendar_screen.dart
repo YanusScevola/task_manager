@@ -37,6 +37,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late final ScrollController _bodyVerticalController;
   bool _syncingHorizontal = false;
   bool _hydratedOffsets = false;
+  bool _initialViewportApplied = false;
   bool _suppressScrollHandlers = false;
   bool _reanchoringHorizontally = false;
   TimelineGeometry? _latestGeometry;
@@ -248,13 +249,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     if (ready && !_hydratedOffsets) {
       final viewport = ref.read(calendarControllerProvider).viewport;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        _jumpToSavedOffsets(viewport.horizontalOffset, viewport.verticalOffset);
-      });
       _hydratedOffsets = true;
+      _initialViewportApplied = false;
+      _restoreInitialViewport(
+        horizontalOffset: viewport.horizontalOffset,
+        verticalOffset: viewport.verticalOffset,
+      );
     }
 
     return Scaffold(
@@ -325,19 +325,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       },
                     ),
                     Expanded(
-                      child: occurrencesValue.when(
-                        data: (occurrences) => _buildTimeline(
-                          context,
-                          geometry,
-                          occurrences,
-                          repository,
-                        ),
-                        loading: () =>
-                            const Center(child: CircularProgressIndicator()),
-                        error: (error, stackTrace) => Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text('Failed to load calendar: $error'),
+                      child: IgnorePointer(
+                        ignoring: !_initialViewportApplied,
+                        child: Opacity(
+                          opacity: _initialViewportApplied ? 1 : 0,
+                          child: occurrencesValue.when(
+                            data: (occurrences) => _buildTimeline(
+                              context,
+                              geometry,
+                              occurrences,
+                              repository,
+                            ),
+                            loading: () => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                            error: (error, stackTrace) => Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text('Failed to load calendar: $error'),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -462,7 +469,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           controller: _bodyHorizontalController,
                           notificationPredicate: (notification) =>
                               notification.metrics.axis == Axis.horizontal,
-                          thumbVisibility: true,
+                          thumbVisibility: _initialViewportApplied,
                           child: SingleChildScrollView(
                             key: _bodyHorizontalScrollKey,
                             controller: _bodyHorizontalController,
@@ -473,7 +480,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 controller: _bodyVerticalController,
                                 scrollbarOrientation:
                                     ScrollbarOrientation.right,
-                                thumbVisibility: true,
+                                thumbVisibility: _initialViewportApplied,
                                 child: SingleChildScrollView(
                                   key: _bodyVerticalScrollKey,
                                   controller: _bodyVerticalController,
@@ -640,6 +647,31 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       verticalOffset: verticalOffset,
       persist: false,
     );
+  }
+
+  void _restoreInitialViewport({
+    required double horizontalOffset,
+    required double verticalOffset,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (!_bodyHorizontalController.hasClients ||
+          !_headerScrollController.hasClients) {
+        _restoreInitialViewport(
+          horizontalOffset: horizontalOffset,
+          verticalOffset: verticalOffset,
+        );
+        return;
+      }
+      _jumpToSavedOffsets(horizontalOffset, verticalOffset);
+      if (!_initialViewportApplied) {
+        setState(() {
+          _initialViewportApplied = true;
+        });
+      }
+    });
   }
 
   Future<void> _createTask(
