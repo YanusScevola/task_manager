@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,8 +51,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   _TaskDragSession? _activeTaskDrag;
   _TaskDropCandidate? _activeTaskDropCandidate;
   final Map<String, int> _resolvedLanesByInstance = {};
+  List<_PositionedOccurrence> _latestVisiblePositioned = const [];
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
+  String? _lastLayoutLogSignature;
+  String? _lastDropCandidateLogSignature;
 
   @override
   void initState() {
@@ -421,8 +425,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final visiblePositioned = draggedOccurrenceId == null
         ? positioned
         : positioned
-              .where((item) => item.occurrence.instanceId != draggedOccurrenceId)
+              .where(
+                (item) => item.occurrence.instanceId != draggedOccurrenceId,
+              )
               .toList();
+    _latestVisiblePositioned = visiblePositioned;
     final laneCount = visiblePositioned.isEmpty
         ? 1
         : visiblePositioned.map((item) => item.lane).reduce(math.max) + 1;
@@ -504,18 +511,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   );
                   final totalRowsHeight =
                       math.max(
-                        laneCount,
-                        (_activeTaskDropCandidate?.lane ?? -1) + 1,
-                      ) *
+                            laneCount,
+                            (_activeTaskDropCandidate?.lane ?? -1) + 1,
+                          ) *
                           effectiveRowHeight +
                       math.max(
-                        0,
-                        math.max(
-                              laneCount,
-                              (_activeTaskDropCandidate?.lane ?? -1) + 1,
-                            ) -
-                            1,
-                      ) *
+                            0,
+                            math.max(
+                                  laneCount,
+                                  (_activeTaskDropCandidate?.lane ?? -1) + 1,
+                                ) -
+                                1,
+                          ) *
                           _rowGap;
                   final contentHeight =
                       math.max(availableContentHeight, totalRowsHeight) + 32;
@@ -627,8 +634,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                             TextAlign.center,
                                                         style: const TextStyle(
                                                           fontSize: 10,
-                                                          color:
-                                                              AppTheme.accentRed,
+                                                          color: AppTheme
+                                                              .accentRed,
                                                           fontWeight:
                                                               FontWeight.w600,
                                                           height: 1,
@@ -639,8 +646,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                       child: Center(
                                                         child: Container(
                                                           width: 1,
-                                                          color:
-                                                              AppTheme.accentRed,
+                                                          color: AppTheme
+                                                              .accentRed,
                                                         ),
                                                       ),
                                                     ),
@@ -648,7 +655,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                 ),
                                               ),
                                             ),
-                                          if (_activeTaskDropCandidate case final candidate?)
+                                          if (_activeTaskDropCandidate
+                                              case final candidate?)
                                             Positioned(
                                               left: candidate.left,
                                               top: candidate.top,
@@ -657,8 +665,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               child: IgnorePointer(
                                                 child: DecoratedBox(
                                                   decoration: BoxDecoration(
-                                                    color:
-                                                        candidate.isValid
+                                                    color: candidate.isValid
                                                         ? AppTheme.accentBlue
                                                               .withValues(
                                                                 alpha: 0.12,
@@ -672,10 +679,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                           18,
                                                         ),
                                                     border: Border.all(
-                                                      color:
-                                                          candidate.isValid
-                                                          ? AppTheme
-                                                                .accentBlue
+                                                      color: candidate.isValid
+                                                          ? AppTheme.accentBlue
                                                           : AppTheme.accentRed,
                                                     ),
                                                   ),
@@ -713,44 +718,40 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     repository.deleteTask(
                                                       item.occurrence.task,
                                                     ),
-                                                onMoveStart: () =>
-                                                    _startOccurrenceDrag(
-                                                      item,
-                                                      left: left,
-                                                      top:
-                                                          topInset +
-                                                          item.lane *
-                                                              (effectiveRowHeight +
-                                                                  _rowGap),
-                                                      width: math.min(
-                                                        item.width *
-                                                            horizontalScale,
-                                                        timelineWidth - left,
-                                                      ),
-                                                      height:
-                                                          effectiveRowHeight,
-                                                      geometry: geometry,
-                                                      horizontalScale:
-                                                          horizontalScale,
-                                                      timelineWidth:
-                                                          timelineWidth,
-                                                      topInset: topInset,
-                                                      rowHeight:
-                                                          effectiveRowHeight,
-                                                      rowGap: _rowGap,
-                                                      positionedOccurrences:
-                                                          visiblePositioned
-                                                              .where(
-                                                                (candidate) =>
-                                                                    candidate
-                                                                        .occurrence
-                                                                        .instanceId !=
-                                                                    item
-                                                                        .occurrence
-                                                                        .instanceId,
-                                                              )
-                                                              .toList(),
-                                                    ),
+                                                onMoveStart: () => _startOccurrenceDrag(
+                                                  item,
+                                                  left: left,
+                                                  top:
+                                                      topInset +
+                                                      item.lane *
+                                                          (effectiveRowHeight +
+                                                              _rowGap),
+                                                  width: math.min(
+                                                    item.width *
+                                                        horizontalScale,
+                                                    timelineWidth - left,
+                                                  ),
+                                                  height: effectiveRowHeight,
+                                                  geometry: geometry,
+                                                  horizontalScale:
+                                                      horizontalScale,
+                                                  timelineWidth: timelineWidth,
+                                                  topInset: topInset,
+                                                  rowHeight: effectiveRowHeight,
+                                                  rowGap: _rowGap,
+                                                  positionedOccurrences:
+                                                      visiblePositioned
+                                                          .where(
+                                                            (candidate) =>
+                                                                candidate
+                                                                    .occurrence
+                                                                    .instanceId !=
+                                                                item
+                                                                    .occurrence
+                                                                    .instanceId,
+                                                          )
+                                                          .toList(),
+                                                ),
                                                 onMoveUpdate: (delta) =>
                                                     _updateOccurrenceDrag(
                                                       delta,
@@ -763,24 +764,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                       rowHeight:
                                                           effectiveRowHeight,
                                                       rowGap: _rowGap,
-                                                      positionedOccurrences:
-                                                          visiblePositioned
-                                                              .where(
-                                                                (candidate) =>
-                                                                    candidate
-                                                                        .occurrence
-                                                                        .instanceId !=
-                                                                    item
-                                                                        .occurrence
-                                                                        .instanceId,
-                                                              )
-                                                              .toList(),
+                                                      positionedOccurrences: visiblePositioned
+                                                          .where(
+                                                            (candidate) =>
+                                                                candidate
+                                                                    .occurrence
+                                                                    .instanceId !=
+                                                                item
+                                                                    .occurrence
+                                                                    .instanceId,
+                                                          )
+                                                          .toList(),
                                                     ),
                                                 onMoveEnd: () =>
                                                     _finishOccurrenceDrag(
                                                       repository,
                                                     ),
-                                                onMoveCancel: _cancelOccurrenceDrag,
+                                                onMoveCancel:
+                                                    _cancelOccurrenceDrag,
                                                 onResizeBegin: () {
                                                   _cancelOccurrenceDrag();
                                                   _activeResizeOccurrence =
@@ -971,6 +972,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double rowGap,
     required List<_PositionedOccurrence> positionedOccurrences,
   }) {
+    _lastDropCandidateLogSignature = null;
     final session = _TaskDragSession(
       occurrence: occurrence.occurrence,
       width: width,
@@ -1031,8 +1033,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Future<void> _finishOccurrenceDrag(CalendarRepository repository) async {
     final drag = _activeTaskDrag;
     final candidate = _activeTaskDropCandidate;
+    if (drag != null && candidate != null) {
+      debugPrint(
+        '[calendar.drag.finish] moving=${_formatOccurrenceLog(drag.occurrence)} '
+        'candidateLane=${candidate.lane} '
+        'candidate=${_formatLogDateTime(candidate.start)} -> ${_formatLogDateTime(candidate.end)} '
+        'valid=${candidate.isValid} reason=${candidate.invalidReason ?? 'ok'}',
+      );
+    }
     _activeTaskDrag = null;
     _activeTaskDropCandidate = null;
+    _lastDropCandidateLogSignature = null;
     if (mounted) {
       setState(() {});
     }
@@ -1063,6 +1074,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _activeTaskDrag = null;
       _activeTaskDropCandidate = null;
     });
+    _lastDropCandidateLogSignature = null;
   }
 
   _TaskDropCandidate _buildTaskDropCandidate(
@@ -1075,6 +1087,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double rowGap,
     required List<_PositionedOccurrence> positionedOccurrences,
   }) {
+    final effectivePositionedOccurrences = _latestVisiblePositioned
+        .where(
+          (item) => item.occurrence.instanceId != session.occurrence.instanceId,
+        )
+        .toList();
+    final occupiedLanes = effectivePositionedOccurrences
+        .map(
+          (item) => OccupiedTaskLane(
+            lane: item.lane,
+            start: item.occurrence.start,
+            end: item.occurrence.end,
+            taskTitle: item.occurrence.task.title,
+            instanceId: item.occurrence.instanceId,
+          ),
+        )
+        .toList();
     final resolved = resolveTaskDropCandidate(
       occurrence: session.occurrence,
       previewLeft: session.previewLeft,
@@ -1086,17 +1114,51 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       topInset: topInset,
       rowHeight: rowHeight,
       rowGap: rowGap,
-      occupiedLanes: positionedOccurrences
-          .map(
-            (item) => OccupiedTaskLane(
-              lane: item.lane,
-              start: item.occurrence.start,
-              end: item.occurrence.end,
-              taskTitle: item.occurrence.task.title,
-              instanceId: item.occurrence.instanceId,
-            ),
-          )
-          .toList(),
+      occupiedLanes: occupiedLanes,
+    );
+    final effectiveLane = _resolveEffectiveDropLane(
+      positionedOccurrences: effectivePositionedOccurrences,
+      movingOccurrence: session.occurrence,
+      candidateStart: resolved.start,
+      candidateEnd: resolved.end,
+      requestedLane: resolved.lane,
+    );
+    _PositionedOccurrence? renderedCollision;
+    for (final item in effectivePositionedOccurrences) {
+      if (item.lane != resolved.lane) {
+        continue;
+      }
+      final overlapsInResolvedLane =
+          resolved.start.isBefore(item.occurrence.end) &&
+          resolved.end.isAfter(item.occurrence.start);
+      if (overlapsInResolvedLane) {
+        renderedCollision = item;
+        break;
+      }
+    }
+    final staysInRequestedLane = effectiveLane == resolved.lane;
+    final hasRenderedCollision = renderedCollision != null;
+    final finalIsValid =
+        resolved.isValid && staysInRequestedLane && !hasRenderedCollision;
+    final finalInvalidReason = !resolved.isValid
+        ? resolved.invalidReason
+        : !staysInRequestedLane
+        ? 'requested-lane=${resolved.lane} resolves-to-lane=$effectiveLane'
+        : hasRenderedCollision
+        ? 'rendered-overlap lane=${resolved.lane} '
+              'with="${renderedCollision.occurrence.task.title}" '
+              'instance=${renderedCollision.occurrence.instanceId} '
+              'range=${renderedCollision.occurrence.start} -> ${renderedCollision.occurrence.end}'
+        : null;
+    _logDropCandidate(
+      phase: 'update',
+      session: session,
+      resolved: resolved,
+      isValid: finalIsValid,
+      invalidReason: finalInvalidReason,
+      previewLeft: session.previewLeft,
+      previewTop: session.previewTop,
+      occupiedLanes: occupiedLanes,
     );
     return _TaskDropCandidate(
       lane: resolved.lane,
@@ -1105,9 +1167,71 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       width: resolved.width,
       start: resolved.start,
       end: resolved.end,
-      isValid: resolved.isValid,
-      invalidReason: resolved.invalidReason,
+      isValid: finalIsValid,
+      invalidReason: finalInvalidReason,
     );
+  }
+
+  int _resolveEffectiveDropLane({
+    required List<_PositionedOccurrence> positionedOccurrences,
+    required CalendarOccurrence movingOccurrence,
+    required DateTime candidateStart,
+    required DateTime candidateEnd,
+    required int requestedLane,
+  }) {
+    final seededResolvedLanes = <String, int>{
+      for (final item in positionedOccurrences)
+        item.occurrence.instanceId: item.lane,
+    };
+    final simulatedOccurrences =
+        [
+          for (final item in positionedOccurrences) item.occurrence,
+          movingOccurrence.copyWith(
+            start: candidateStart,
+            end: candidateEnd,
+            task: movingOccurrence.task.copyWith(
+              startDateTime: candidateStart,
+              endDateTime: candidateEnd,
+              laneIndex: requestedLane,
+            ),
+          ),
+        ]..sort((a, b) {
+          final byStart = a.start.compareTo(b.start);
+          if (byStart != 0) {
+            return byStart;
+          }
+          final byEnd = a.end.compareTo(b.end);
+          if (byEnd != 0) {
+            return byEnd;
+          }
+          return a.instanceId.compareTo(b.instanceId);
+        });
+
+    final laneEnds = <DateTime>[];
+    final nextResolvedLanes = <String, int>{};
+    final emptyLaneStart = simulatedOccurrences.first.start;
+    for (final occurrence in simulatedOccurrences) {
+      final preferredLane =
+          occurrence.task.laneIndex ??
+          seededResolvedLanes[occurrence.instanceId] ??
+          0;
+      var lane = math.max(0, preferredLane);
+      while (laneEnds.length <= lane) {
+        laneEnds.add(emptyLaneStart);
+      }
+      for (; lane < laneEnds.length; lane++) {
+        if (!occurrence.start.isBefore(laneEnds[lane])) {
+          break;
+        }
+      }
+      if (lane == laneEnds.length) {
+        laneEnds.add(occurrence.end);
+      } else {
+        laneEnds[lane] = occurrence.end;
+      }
+      nextResolvedLanes[occurrence.instanceId] = lane;
+    }
+    return nextResolvedLanes[movingOccurrence.instanceId] ?? requestedLane;
   }
 
   Future<void> _resizeOccurrence(
@@ -1162,6 +1286,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   ) {
     final laneEnds = <DateTime>[];
     final positioned = <_PositionedOccurrence>[];
+    final lastIndexByLane = <int, int>{};
     final nextResolvedLanes = <String, int>{};
     for (final occurrence in occurrences) {
       final preferredLane =
@@ -1185,6 +1310,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       nextResolvedLanes[occurrence.instanceId] = lane;
       final left = geometry.positionOf(occurrence.start);
       final width = geometry.minimumWidthForDuration(occurrence.duration);
+
+      final previousIndex = lastIndexByLane[lane];
+      if (previousIndex != null) {
+        final previous = positioned[previousIndex];
+        final maxPreviousWidth = math.max(0.0, left - previous.left);
+        if (previous.width > maxPreviousWidth) {
+          positioned[previousIndex] = previous.copyWith(
+            width: maxPreviousWidth,
+          );
+        }
+      }
+
       positioned.add(
         _PositionedOccurrence(
           occurrence: occurrence,
@@ -1193,10 +1330,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           width: math.min(width, geometry.width - left),
         ),
       );
+      lastIndexByLane[lane] = positioned.length - 1;
     }
     _resolvedLanesByInstance
       ..clear()
       ..addAll(nextResolvedLanes);
+    _logCalendarLayout(occurrences, positioned, geometry);
     return positioned;
   }
 
@@ -1222,6 +1361,114 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return scrollEnabled
         ? const ClampingScrollPhysics()
         : const NeverScrollableScrollPhysics();
+  }
+
+  String _formatLogDateTime(DateTime value) {
+    final local = value.toLocal();
+    String two(int part) => part.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  String _formatOccurrenceLog(CalendarOccurrence occurrence) {
+    final lane = occurrence.task.laneIndex?.toString() ?? 'null';
+    return '[${occurrence.instanceId}] "${occurrence.task.title}" '
+        '${_formatLogDateTime(occurrence.start)} -> ${_formatLogDateTime(occurrence.end)} '
+        'taskLane=$lane';
+  }
+
+  void _logCalendarLayout(
+    List<CalendarOccurrence> occurrences,
+    List<_PositionedOccurrence> positioned,
+    TimelineGeometry geometry,
+  ) {
+    if (!kDebugMode) {
+      return;
+    }
+    final signature = [
+      geometry.mode.name,
+      geometry.start.toIso8601String(),
+      geometry.end.toIso8601String(),
+      for (final item in positioned)
+        '${item.occurrence.instanceId}:${item.occurrence.start.toIso8601String()}:'
+            '${item.occurrence.end.toIso8601String()}:${item.lane}',
+    ].join('|');
+    if (_lastLayoutLogSignature == signature) {
+      return;
+    }
+    _lastLayoutLogSignature = signature;
+
+    final isSortedByStart = occurrences.asMap().entries.every((entry) {
+      if (entry.key == 0) {
+        return true;
+      }
+      final previous = occurrences[entry.key - 1];
+      return !entry.value.start.isBefore(previous.start);
+    });
+
+    debugPrint(
+      '[calendar.layout] mode=${geometry.mode.name} '
+      'visible=${_formatLogDateTime(geometry.start)} -> ${_formatLogDateTime(geometry.end)} '
+      'count=${occurrences.length} sortedByStart=$isSortedByStart',
+    );
+    for (var index = 0; index < positioned.length; index++) {
+      final item = positioned[index];
+      debugPrint(
+        '[calendar.layout.item] #$index ${_formatOccurrenceLog(item.occurrence)} '
+        'resolvedLane=${item.lane} left=${item.left.toStringAsFixed(1)} '
+        'width=${item.width.toStringAsFixed(1)}',
+      );
+    }
+  }
+
+  void _logDropCandidate({
+    required String phase,
+    required _TaskDragSession session,
+    required ResolvedTaskDropCandidate resolved,
+    required bool isValid,
+    required String? invalidReason,
+    required double previewLeft,
+    required double previewTop,
+    required List<OccupiedTaskLane> occupiedLanes,
+  }) {
+    if (!kDebugMode) {
+      return;
+    }
+    final signature = [
+      phase,
+      session.occurrence.instanceId,
+      resolved.start.toIso8601String(),
+      resolved.end.toIso8601String(),
+      resolved.lane,
+      isValid,
+      invalidReason ?? 'ok',
+      previewLeft.toStringAsFixed(1),
+      previewTop.toStringAsFixed(1),
+    ].join('|');
+    if (_lastDropCandidateLogSignature == signature) {
+      return;
+    }
+    _lastDropCandidateLogSignature = signature;
+
+    final sameLaneItems = occupiedLanes
+        .where((item) => item.lane == resolved.lane)
+        .map(
+          (item) =>
+              '[${item.instanceId}] "${item.taskTitle}" '
+              '${_formatLogDateTime(item.start)} -> ${_formatLogDateTime(item.end)}',
+        )
+        .join('; ');
+
+    debugPrint(
+      '[calendar.drag.$phase] moving=${_formatOccurrenceLog(session.occurrence)} '
+      'preview=(${previewLeft.toStringAsFixed(1)}, ${previewTop.toStringAsFixed(1)}) '
+      'candidateLane=${resolved.lane} '
+      'candidate=${_formatLogDateTime(resolved.start)} -> ${_formatLogDateTime(resolved.end)} '
+      'valid=$isValid reason=${invalidReason ?? 'ok'}',
+    );
+    debugPrint(
+      '[calendar.drag.$phase.lane] occupiedSameLane=${sameLaneItems.isEmpty ? 'none' : sameLaneItems}',
+    );
   }
 
   int _laneForVerticalOffset({
@@ -1728,9 +1975,7 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
                   : AppTheme.neutralTask,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: widget.isPreview
-                    ? AppTheme.accentBlue
-                    : AppTheme.border,
+                color: widget.isPreview ? AppTheme.accentBlue : AppTheme.border,
               ),
             ),
             child: Stack(
@@ -1741,8 +1986,12 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
                     onTap: widget.isPreview ? null : widget.onTap,
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
-                      onPointerDown: widget.isPreview ? null : _handlePointerDown,
-                      onPointerMove: widget.isPreview ? null : _handlePointerMove,
+                      onPointerDown: widget.isPreview
+                          ? null
+                          : _handlePointerDown,
+                      onPointerMove: widget.isPreview
+                          ? null
+                          : _handlePointerMove,
                       onPointerUp: widget.isPreview ? null : _handlePointerUp,
                       onPointerCancel: widget.isPreview
                           ? null
@@ -2049,6 +2298,20 @@ class _PositionedOccurrence {
   final int lane;
   final double left;
   final double width;
+
+  _PositionedOccurrence copyWith({
+    CalendarOccurrence? occurrence,
+    int? lane,
+    double? left,
+    double? width,
+  }) {
+    return _PositionedOccurrence(
+      occurrence: occurrence ?? this.occurrence,
+      lane: lane ?? this.lane,
+      left: left ?? this.left,
+      width: width ?? this.width,
+    );
+  }
 }
 
 class _TaskDragSession {
