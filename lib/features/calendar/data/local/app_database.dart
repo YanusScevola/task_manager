@@ -20,6 +20,7 @@ class Tasks extends Table {
   IntColumn get colorValue => integer().nullable()();
   IntColumn get createdAtMillis => integer()();
   IntColumn get updatedAtMillis => integer()();
+  IntColumn get laneIndex => integer().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -42,13 +43,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openDatabaseConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) async {
       await migrator.createAll();
       await _seedSyncSources();
+    },
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(tasks, tasks.laneIndex);
+      }
     },
     beforeOpen: (details) async {
       await _seedSyncSources();

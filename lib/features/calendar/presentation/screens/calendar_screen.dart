@@ -49,6 +49,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   CalendarOccurrence? _activeResizeOccurrence;
   _TaskDragSession? _activeTaskDrag;
   _TaskDropCandidate? _activeTaskDropCandidate;
+  final Map<String, int> _resolvedLanesByInstance = {};
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
 
@@ -759,7 +760,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                           effectiveRowHeight,
                                                       rowGap: _rowGap,
                                                       positionedOccurrences:
-                                                          visiblePositioned,
+                                                          visiblePositioned
+                                                              .where(
+                                                                (candidate) =>
+                                                                    candidate
+                                                                        .occurrence
+                                                                        .instanceId !=
+                                                                    item
+                                                                        .occurrence
+                                                                        .instanceId,
+                                                              )
+                                                              .toList(),
                                                     ),
                                                 onMoveEnd: () =>
                                                     _finishOccurrenceDrag(
@@ -955,6 +966,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       previewLeft: left,
       previewTop: top,
     );
+    debugPrint(
+      '[TaskDrag] start task="${occurrence.occurrence.task.title}" '
+      'instance=${occurrence.occurrence.instanceId} '
+      'origin=(${left.toStringAsFixed(1)}, ${top.toStringAsFixed(1)}) '
+      'range=${occurrence.occurrence.start} -> ${occurrence.occurrence.end} '
+      'lane=${occurrence.occurrence.task.laneIndex ?? occurrence.lane}',
+    );
     setState(() {
       _activeTaskDrag = session;
       _activeTaskDropCandidate = _buildTaskDropCandidate(
@@ -1001,6 +1019,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         positionedOccurrences: positionedOccurrences,
       );
     });
+    final candidate = _activeTaskDropCandidate;
+    debugPrint(
+      '[TaskDrag] update task="${drag.occurrence.task.title}" '
+      'delta=(${delta.dx.toStringAsFixed(1)}, ${delta.dy.toStringAsFixed(1)}) '
+      'preview=(${updatedSession.previewLeft.toStringAsFixed(1)}, ${updatedSession.previewTop.toStringAsFixed(1)}) '
+      'candidate=${candidate == null ? 'null' : '${candidate.start} -> ${candidate.end} lane=${candidate.lane} valid=${candidate.isValid} reason=${candidate.invalidReason ?? 'ok'}'}',
+    );
   }
 
   Future<void> _finishOccurrenceDrag(CalendarRepository repository) async {
@@ -1012,17 +1037,37 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       setState(() {});
     }
     if (drag == null || candidate == null || !candidate.isValid) {
+      debugPrint(
+        '[TaskDrag] drop rejected '
+        'task="${drag?.occurrence.task.title}" '
+        'candidate=${candidate == null ? 'null' : '${candidate.start} -> ${candidate.end} lane=${candidate.lane}'} '
+        'reason=${candidate?.invalidReason ?? 'missing-or-invalid'}',
+      );
       return;
     }
+    final currentLane = drag.occurrence.task.laneIndex ?? 0;
     if (candidate.start == drag.occurrence.start &&
-        candidate.end == drag.occurrence.end) {
+        candidate.end == drag.occurrence.end &&
+        candidate.lane == currentLane) {
+      debugPrint(
+        '[TaskDrag] drop skipped task="${drag.occurrence.task.title}" '
+        'reason=unchanged-position '
+        'candidate=${candidate.start} -> ${candidate.end} lane=${candidate.lane} '
+        'currentLane=$currentLane',
+      );
       return;
     }
+    debugPrint(
+      '[TaskDrag] drop accepted task="${drag.occurrence.task.title}" '
+      'from=${drag.occurrence.start} -> ${drag.occurrence.end} '
+      'to=${candidate.start} -> ${candidate.end} lane=${candidate.lane}',
+    );
     await repository.saveTask(
       drag.occurrence.task.copyWith(
         startDateTime: candidate.start,
         endDateTime: candidate.end,
         updatedAt: DateTime.now(),
+        laneIndex: candidate.lane,
       ),
     );
   }
@@ -1064,6 +1109,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               lane: item.lane,
               start: item.occurrence.start,
               end: item.occurrence.end,
+              taskTitle: item.occurrence.task.title,
+              instanceId: item.occurrence.instanceId,
             ),
           )
           .toList(),
@@ -1076,6 +1123,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       start: resolved.start,
       end: resolved.end,
       isValid: resolved.isValid,
+      invalidReason: resolved.invalidReason,
     );
   }
 
@@ -1141,8 +1189,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   ) {
     final laneEnds = <DateTime>[];
     final positioned = <_PositionedOccurrence>[];
+    final nextResolvedLanes = <String, int>{};
     for (final occurrence in occurrences) {
-      var lane = 0;
+      final preferredLane =
+          occurrence.task.laneIndex ??
+          _resolvedLanesByInstance[occurrence.instanceId] ??
+          0;
+      var lane = math.max(0, preferredLane);
+      while (laneEnds.length <= lane) {
+        laneEnds.add(geometry.start);
+      }
       for (; lane < laneEnds.length; lane++) {
         if (!occurrence.start.isBefore(laneEnds[lane])) {
           break;
@@ -1153,6 +1209,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       } else {
         laneEnds[lane] = occurrence.end;
       }
+      nextResolvedLanes[occurrence.instanceId] = lane;
       final left = geometry.positionOf(occurrence.start);
       final width = geometry.minimumWidthForDuration(occurrence.duration);
       positioned.add(
@@ -1164,6 +1221,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
       );
     }
+    _resolvedLanesByInstance
+      ..clear()
+      ..addAll(nextResolvedLanes);
     return positioned;
   }
 
@@ -1895,11 +1955,15 @@ class OccupiedTaskLane {
     required this.lane,
     required this.start,
     required this.end,
+    this.taskTitle,
+    this.instanceId,
   });
 
   final int lane;
   final DateTime start;
   final DateTime end;
+  final String? taskTitle;
+  final String? instanceId;
 }
 
 @visibleForTesting
@@ -1912,6 +1976,7 @@ class ResolvedTaskDropCandidate {
     required this.start,
     required this.end,
     required this.isValid,
+    this.invalidReason,
   });
 
   final int lane;
@@ -1921,6 +1986,7 @@ class ResolvedTaskDropCandidate {
   final DateTime start;
   final DateTime end;
   final bool isValid;
+  final String? invalidReason;
 }
 
 @visibleForTesting
@@ -1949,15 +2015,29 @@ ResolvedTaskDropCandidate resolveTaskDropCandidate({
     geometry.dateTimeForOffset(left / horizontalScale),
   );
   final candidateEnd = candidateStart.add(occurrence.duration);
+  OccupiedTaskLane? collision;
   final overlaps = occupiedLanes.any((item) {
     if (item.lane != hoveredLane) {
       return false;
     }
-    return candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
+    final overlapped =
+        candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
+    if (overlapped) {
+      collision = item;
+    }
+    return overlapped;
   });
   final isWithinRange =
       !candidateStart.isBefore(geometry.start) &&
       !candidateEnd.isAfter(geometry.end);
+  final invalidReason = !isWithinRange
+      ? 'out-of-range visible=${geometry.start}..${geometry.end}'
+      : overlaps
+      ? 'overlap lane=$hoveredLane '
+            'with="${collision?.taskTitle ?? 'unknown'}" '
+            'instance=${collision?.instanceId ?? 'unknown'} '
+            'range=${collision?.start} -> ${collision?.end}'
+      : null;
 
   return ResolvedTaskDropCandidate(
     lane: hoveredLane,
@@ -1967,6 +2047,7 @@ ResolvedTaskDropCandidate resolveTaskDropCandidate({
     start: candidateStart,
     end: candidateEnd,
     isValid: isWithinRange && !overlaps,
+    invalidReason: invalidReason,
   );
 }
 
@@ -2025,6 +2106,7 @@ class _TaskDropCandidate {
     required this.start,
     required this.end,
     required this.isValid,
+    this.invalidReason,
   });
 
   final int lane;
@@ -2034,4 +2116,5 @@ class _TaskDropCandidate {
   final DateTime start;
   final DateTime end;
   final bool isValid;
+  final String? invalidReason;
 }

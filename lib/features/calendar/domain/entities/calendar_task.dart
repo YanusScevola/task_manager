@@ -15,6 +15,7 @@ class CalendarTask {
     required this.sourceType,
     required this.createdAt,
     required this.updatedAt,
+    this.laneIndex,
     this.externalEventId,
     this.colorValue,
   });
@@ -31,6 +32,7 @@ class CalendarTask {
   final String? externalEventId;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final int? laneIndex;
   final int? colorValue;
 
   Duration get duration => endDateTime.difference(startDateTime);
@@ -48,6 +50,7 @@ class CalendarTask {
     String? externalEventId,
     DateTime? createdAt,
     DateTime? updatedAt,
+    int? laneIndex,
     int? colorValue,
   }) {
     return CalendarTask(
@@ -63,6 +66,7 @@ class CalendarTask {
       externalEventId: externalEventId ?? this.externalEventId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      laneIndex: laneIndex ?? this.laneIndex,
       colorValue: colorValue ?? this.colorValue,
     );
   }

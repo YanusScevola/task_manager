@@ -130,6 +130,7 @@ class CalendarRepositoryImpl implements CalendarRepository {
       externalEventId: row.externalEventId,
       createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMillis),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAtMillis),
+      laneIndex: row.laneIndex,
       colorValue: row.colorValue,
     );
   }
@@ -165,6 +166,7 @@ class CalendarRepositoryImpl implements CalendarRepository {
       colorValue: Value(task.colorValue),
       createdAtMillis: task.createdAt.millisecondsSinceEpoch,
       updatedAtMillis: task.updatedAt.millisecondsSinceEpoch,
+      laneIndex: Value(task.laneIndex),
     );
   }
 

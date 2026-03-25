@@ -150,6 +150,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _laneIndexMeta = const VerificationMeta(
+    'laneIndex',
+  );
+  @override
+  late final GeneratedColumn<int> laneIndex = GeneratedColumn<int>(
+    'lane_index',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -165,6 +176,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     colorValue,
     createdAtMillis,
     updatedAtMillis,
+    laneIndex,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -291,6 +303,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     } else if (isInserting) {
       context.missing(_updatedAtMillisMeta);
     }
+    if (data.containsKey('lane_index')) {
+      context.handle(
+        _laneIndexMeta,
+        laneIndex.isAcceptableOrUnknown(data['lane_index']!, _laneIndexMeta),
+      );
+    }
     return context;
   }
 
@@ -352,6 +370,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.int,
         data['${effectivePrefix}updated_at_millis'],
       )!,
+      laneIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}lane_index'],
+      ),
     );
   }
 
@@ -375,6 +397,7 @@ class Task extends DataClass implements Insertable<Task> {
   final int? colorValue;
   final int createdAtMillis;
   final int updatedAtMillis;
+  final int? laneIndex;
   const Task({
     required this.id,
     required this.title,
@@ -389,6 +412,7 @@ class Task extends DataClass implements Insertable<Task> {
     this.colorValue,
     required this.createdAtMillis,
     required this.updatedAtMillis,
+    this.laneIndex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -412,6 +436,9 @@ class Task extends DataClass implements Insertable<Task> {
     }
     map['created_at_millis'] = Variable<int>(createdAtMillis);
     map['updated_at_millis'] = Variable<int>(updatedAtMillis);
+    if (!nullToAbsent || laneIndex != null) {
+      map['lane_index'] = Variable<int>(laneIndex);
+    }
     return map;
   }
 
@@ -436,6 +463,9 @@ class Task extends DataClass implements Insertable<Task> {
           : Value(colorValue),
       createdAtMillis: Value(createdAtMillis),
       updatedAtMillis: Value(updatedAtMillis),
+      laneIndex: laneIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(laneIndex),
     );
   }
 
@@ -458,6 +488,7 @@ class Task extends DataClass implements Insertable<Task> {
       colorValue: serializer.fromJson<int?>(json['colorValue']),
       createdAtMillis: serializer.fromJson<int>(json['createdAtMillis']),
       updatedAtMillis: serializer.fromJson<int>(json['updatedAtMillis']),
+      laneIndex: serializer.fromJson<int?>(json['laneIndex']),
     );
   }
   @override
@@ -477,6 +508,7 @@ class Task extends DataClass implements Insertable<Task> {
       'colorValue': serializer.toJson<int?>(colorValue),
       'createdAtMillis': serializer.toJson<int>(createdAtMillis),
       'updatedAtMillis': serializer.toJson<int>(updatedAtMillis),
+      'laneIndex': serializer.toJson<int?>(laneIndex),
     };
   }
 
@@ -494,6 +526,7 @@ class Task extends DataClass implements Insertable<Task> {
     Value<int?> colorValue = const Value.absent(),
     int? createdAtMillis,
     int? updatedAtMillis,
+    Value<int?> laneIndex = const Value.absent(),
   }) => Task(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -512,6 +545,7 @@ class Task extends DataClass implements Insertable<Task> {
     colorValue: colorValue.present ? colorValue.value : this.colorValue,
     createdAtMillis: createdAtMillis ?? this.createdAtMillis,
     updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
+    laneIndex: laneIndex.present ? laneIndex.value : this.laneIndex,
   );
   Task copyWithCompanion(TasksCompanion data) {
     return Task(
@@ -544,6 +578,7 @@ class Task extends DataClass implements Insertable<Task> {
       updatedAtMillis: data.updatedAtMillis.present
           ? data.updatedAtMillis.value
           : this.updatedAtMillis,
+      laneIndex: data.laneIndex.present ? data.laneIndex.value : this.laneIndex,
     );
   }
 
@@ -562,7 +597,8 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('externalEventId: $externalEventId, ')
           ..write('colorValue: $colorValue, ')
           ..write('createdAtMillis: $createdAtMillis, ')
-          ..write('updatedAtMillis: $updatedAtMillis')
+          ..write('updatedAtMillis: $updatedAtMillis, ')
+          ..write('laneIndex: $laneIndex')
           ..write(')'))
         .toString();
   }
@@ -582,6 +618,7 @@ class Task extends DataClass implements Insertable<Task> {
     colorValue,
     createdAtMillis,
     updatedAtMillis,
+    laneIndex,
   );
   @override
   bool operator ==(Object other) =>
@@ -599,7 +636,8 @@ class Task extends DataClass implements Insertable<Task> {
           other.externalEventId == this.externalEventId &&
           other.colorValue == this.colorValue &&
           other.createdAtMillis == this.createdAtMillis &&
-          other.updatedAtMillis == this.updatedAtMillis);
+          other.updatedAtMillis == this.updatedAtMillis &&
+          other.laneIndex == this.laneIndex);
 }
 
 class TasksCompanion extends UpdateCompanion<Task> {
@@ -616,6 +654,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<int?> colorValue;
   final Value<int> createdAtMillis;
   final Value<int> updatedAtMillis;
+  final Value<int?> laneIndex;
   final Value<int> rowid;
   const TasksCompanion({
     this.id = const Value.absent(),
@@ -631,6 +670,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.colorValue = const Value.absent(),
     this.createdAtMillis = const Value.absent(),
     this.updatedAtMillis = const Value.absent(),
+    this.laneIndex = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -647,6 +687,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.colorValue = const Value.absent(),
     required int createdAtMillis,
     required int updatedAtMillis,
+    this.laneIndex = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -672,6 +713,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<int>? colorValue,
     Expression<int>? createdAtMillis,
     Expression<int>? updatedAtMillis,
+    Expression<int>? laneIndex,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -688,6 +730,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (colorValue != null) 'color_value': colorValue,
       if (createdAtMillis != null) 'created_at_millis': createdAtMillis,
       if (updatedAtMillis != null) 'updated_at_millis': updatedAtMillis,
+      if (laneIndex != null) 'lane_index': laneIndex,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -706,6 +749,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<int?>? colorValue,
     Value<int>? createdAtMillis,
     Value<int>? updatedAtMillis,
+    Value<int?>? laneIndex,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -722,6 +766,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       colorValue: colorValue ?? this.colorValue,
       createdAtMillis: createdAtMillis ?? this.createdAtMillis,
       updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
+      laneIndex: laneIndex ?? this.laneIndex,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -768,6 +813,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     if (updatedAtMillis.present) {
       map['updated_at_millis'] = Variable<int>(updatedAtMillis.value);
     }
+    if (laneIndex.present) {
+      map['lane_index'] = Variable<int>(laneIndex.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -790,6 +838,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('colorValue: $colorValue, ')
           ..write('createdAtMillis: $createdAtMillis, ')
           ..write('updatedAtMillis: $updatedAtMillis, ')
+          ..write('laneIndex: $laneIndex, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1267,6 +1316,7 @@ typedef $$TasksTableCreateCompanionBuilder =
       Value<int?> colorValue,
       required int createdAtMillis,
       required int updatedAtMillis,
+      Value<int?> laneIndex,
       Value<int> rowid,
     });
 typedef $$TasksTableUpdateCompanionBuilder =
@@ -1284,6 +1334,7 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<int?> colorValue,
       Value<int> createdAtMillis,
       Value<int> updatedAtMillis,
+      Value<int?> laneIndex,
       Value<int> rowid,
     });
 
@@ -1357,6 +1408,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<int> get updatedAtMillis => $composableBuilder(
     column: $table.updatedAtMillis,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get laneIndex => $composableBuilder(
+    column: $table.laneIndex,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1434,6 +1490,11 @@ class $$TasksTableOrderingComposer
     column: $table.updatedAtMillis,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get laneIndex => $composableBuilder(
+    column: $table.laneIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TasksTableAnnotationComposer
@@ -1499,6 +1560,9 @@ class $$TasksTableAnnotationComposer
     column: $table.updatedAtMillis,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get laneIndex =>
+      $composableBuilder(column: $table.laneIndex, builder: (column) => column);
 }
 
 class $$TasksTableTableManager
@@ -1542,6 +1606,7 @@ class $$TasksTableTableManager
                 Value<int?> colorValue = const Value.absent(),
                 Value<int> createdAtMillis = const Value.absent(),
                 Value<int> updatedAtMillis = const Value.absent(),
+                Value<int?> laneIndex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
@@ -1557,6 +1622,7 @@ class $$TasksTableTableManager
                 colorValue: colorValue,
                 createdAtMillis: createdAtMillis,
                 updatedAtMillis: updatedAtMillis,
+                laneIndex: laneIndex,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1574,6 +1640,7 @@ class $$TasksTableTableManager
                 Value<int?> colorValue = const Value.absent(),
                 required int createdAtMillis,
                 required int updatedAtMillis,
+                Value<int?> laneIndex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
@@ -1589,6 +1656,7 @@ class $$TasksTableTableManager
                 colorValue: colorValue,
                 createdAtMillis: createdAtMillis,
                 updatedAtMillis: updatedAtMillis,
+                laneIndex: laneIndex,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

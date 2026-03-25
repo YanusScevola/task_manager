@@ -127,6 +127,39 @@ void main() {
     expect(repository.savedTasks, isEmpty);
   });
 
+  testWidgets('dropping task to another lane saves lane change', (tester) async {
+    final repository = _FakeCalendarRepository(
+      tasks: [
+        _buildTask(
+          id: '1',
+          title: 'Release planning',
+          start: _currentHour(),
+          duration: const Duration(hours: 2),
+        ),
+      ],
+    );
+    addTearDown(repository.dispose);
+
+    await _pumpCalendarScreen(
+      tester,
+      repository: repository,
+      viewMode: CalendarViewMode.day,
+    );
+
+    await _dragWithMouse(
+      tester,
+      find.text('Release planning').first,
+      const Offset(0, 80),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(repository.savedTasks, hasLength(1));
+    expect(repository.savedTasks.single.startDateTime, repository.initialTasks.first.startDateTime);
+    expect(repository.savedTasks.single.endDateTime, repository.initialTasks.first.endDateTime);
+    expect(repository.savedTasks.single.laneIndex, 1);
+  });
+
   testWidgets('tapping a task still opens the editor dialog', (tester) async {
     final repository = _FakeCalendarRepository();
     addTearDown(repository.dispose);
