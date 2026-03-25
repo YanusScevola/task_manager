@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:task_manager_app/app/app.dart';
 import 'package:task_manager_app/features/calendar/data/preferences/calendar_preferences_store.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
+import 'package:task_manager_app/features/calendar/domain/entities/calendar_occurrence.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_source_type.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_sync_source.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_task.dart';
@@ -19,14 +21,14 @@ import 'package:task_manager_app/features/calendar/presentation/screens/calendar
 
 void main() {
   testWidgets('calendar screen smoke test', (tester) async {
+    final repository = _FakeCalendarRepository();
+    addTearDown(repository.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          calendarRepositoryProvider.overrideWithValue(
-            _FakeCalendarRepository(),
-          ),
+          calendarRepositoryProvider.overrideWithValue(repository),
           calendarPreferencesStoreProvider.overrideWithValue(
-            _FakeCalendarPreferencesStore(),
+            _FakeCalendarPreferencesStore(anchorDate: repository.anchorDate),
           ),
         ],
         child: const TaskManagerApp(),
@@ -40,6 +42,106 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
+  });
+
+  test('resolveTaskDropCandidate accepts a free lower lane', () {
+    final start = _todayAtHour(10);
+    final task = _buildTask(
+      id: '1',
+      title: 'Release planning',
+      start: start,
+      duration: const Duration(hours: 2),
+    );
+    final occurrence = CalendarOccurrence(
+      instanceId: task.id,
+      task: task,
+      start: task.startDateTime,
+      end: task.endDateTime,
+      isRecurringInstance: false,
+    );
+    final geometry = TimelineGeometry.fromAnchor(
+      CalendarViewMode.day,
+      start,
+      bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
+
+    final candidate = resolveTaskDropCandidate(
+      occurrence: occurrence,
+      previewLeft: geometry.positionOf(start.add(const Duration(hours: 1))),
+      previewTop: 16 + 90,
+      width: geometry.minimumWidthForDuration(task.duration),
+      horizontalScale: 1,
+      geometry: geometry,
+      timelineWidth: geometry.width,
+      topInset: 16,
+      rowHeight: 66,
+      rowGap: 12,
+      occupiedLanes: [
+        OccupiedTaskLane(
+          lane: 0,
+          start: start,
+          end: start.add(const Duration(hours: 2)),
+        ),
+      ],
+    );
+
+    expect(candidate.isValid, isTrue);
+    expect(candidate.lane, 1);
+    expect(candidate.start, start.add(const Duration(hours: 1)));
+    expect(candidate.end, start.add(const Duration(hours: 3)));
+  });
+
+  testWidgets('dropping task on an occupied lane does not save', (tester) async {
+    final repository = _FakeCalendarRepository(
+      tasks: [
+        _buildTask(
+          id: '1',
+          title: 'Release planning',
+          start: _currentHour(),
+          duration: const Duration(hours: 2),
+        ),
+        _buildTask(
+          id: '2',
+          title: 'Design review',
+          start: _currentHour(),
+          duration: const Duration(hours: 2),
+        ),
+      ],
+    );
+    addTearDown(repository.dispose);
+
+    await _pumpCalendarScreen(
+      tester,
+      repository: repository,
+      viewMode: CalendarViewMode.day,
+    );
+
+    await _dragWithMouse(
+      tester,
+      find.text('Release planning').first,
+      const Offset(10, 0),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(repository.savedTasks, isEmpty);
+  });
+
+  testWidgets('tapping a task still opens the editor dialog', (tester) async {
+    final repository = _FakeCalendarRepository();
+    addTearDown(repository.dispose);
+
+    await _pumpCalendarScreen(
+      tester,
+      repository: repository,
+      viewMode: CalendarViewMode.day,
+    );
+
+    await tester.tap(find.text('Release planning').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Edit task'), findsOneWidget);
   });
 
   test('primary header row stays sticky until the next segment', () {
@@ -193,26 +295,35 @@ class _FakeCalendarRepository implements CalendarRepository {
   final _tasksController = StreamController<List<CalendarTask>>.broadcast();
   final _sourcesController =
       StreamController<List<CalendarSyncSource>>.broadcast();
+  final List<CalendarTask> initialTasks;
+  final List<CalendarTask> savedTasks = [];
   DateTime? lastSyncStart;
   DateTime? lastSyncEnd;
+  List<CalendarTask> _tasks;
 
-  _FakeCalendarRepository() {
-    final now = DateTime(2026, 3, 24, 9);
-    _tasksController.add([
-      CalendarTask(
-        id: '1',
-        title: 'Release planning',
-        description: 'Roadmap checkpoint',
-        startDateTime: now,
-        endDateTime: now.add(const Duration(hours: 2)),
-        isAllDay: false,
-        priority: TaskPriority.high,
-        recurrenceRule: RecurrenceRule.none,
-        sourceType: CalendarSourceType.local,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    ]);
+  _FakeCalendarRepository({List<CalendarTask>? tasks})
+    : initialTasks =
+          tasks ??
+          [
+            _buildTask(
+              id: '1',
+              title: 'Release planning',
+              start: _currentHour(),
+              duration: const Duration(hours: 2),
+            ),
+          ],
+      _tasks = List<CalendarTask>.from(
+        tasks ??
+            [
+              _buildTask(
+                id: '1',
+                title: 'Release planning',
+                start: _currentHour(),
+                duration: const Duration(hours: 2),
+              ),
+            ],
+      ) {
+    _emitTasks();
     _sourcesController.add([
       const CalendarSyncSource(
         sourceType: CalendarSourceType.local,
@@ -224,10 +335,26 @@ class _FakeCalendarRepository implements CalendarRepository {
   }
 
   @override
-  Future<void> deleteTask(CalendarTask task) async {}
+  Future<void> deleteTask(CalendarTask task) async {
+    _tasks = _tasks.where((item) => item.id != task.id).toList();
+    _emitTasks();
+  }
 
   @override
-  Future<void> saveTask(CalendarTask task) async {}
+  Future<void> saveTask(CalendarTask task) async {
+    savedTasks.add(task);
+    final index = _tasks.indexWhere((item) => item.id == task.id);
+    if (index == -1) {
+      _tasks = [..._tasks, task];
+    } else {
+      _tasks = [
+        ..._tasks.sublist(0, index),
+        task,
+        ..._tasks.sublist(index + 1),
+      ];
+    }
+    _emitTasks();
+  }
 
   @override
   Future<void> seedDemoData() async {}
@@ -243,11 +370,108 @@ class _FakeCalendarRepository implements CalendarRepository {
 
   @override
   Stream<List<CalendarSyncSource>> watchSyncSources() {
-    return _sourcesController.stream;
+    return (() async* {
+      yield const [
+        CalendarSyncSource(
+          sourceType: CalendarSourceType.local,
+          enabled: true,
+          connected: true,
+          availability: SyncAvailability.ready,
+        ),
+      ];
+      yield* _sourcesController.stream;
+    })();
   }
 
   @override
   Stream<List<CalendarTask>> watchTasks() {
-    return _tasksController.stream;
+    return (() async* {
+      yield [..._tasks]..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
+      yield* _tasksController.stream;
+    })();
   }
+
+  DateTime get anchorDate => _tasks.first.startDateTime;
+
+  void _emitTasks() {
+    _tasksController.add(
+      [..._tasks]..sort((a, b) => a.startDateTime.compareTo(b.startDateTime)),
+    );
+  }
+
+  Future<void> dispose() async {
+    await _tasksController.close();
+    await _sourcesController.close();
+  }
+}
+
+Future<void> _pumpCalendarScreen(
+  WidgetTester tester, {
+  required _FakeCalendarRepository repository,
+  CalendarViewMode viewMode = CalendarViewMode.week,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        calendarRepositoryProvider.overrideWithValue(repository),
+        calendarPreferencesStoreProvider.overrideWithValue(
+          _FakeCalendarPreferencesStore(
+            viewMode: viewMode,
+            anchorDate: repository.anchorDate,
+          ),
+        ),
+      ],
+      child: const TaskManagerApp(),
+    ),
+  );
+
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+CalendarTask _buildTask({
+  required String id,
+  required String title,
+  required DateTime start,
+  required Duration duration,
+}) {
+  return CalendarTask(
+    id: id,
+    title: title,
+    description: 'Roadmap checkpoint',
+    startDateTime: start,
+    endDateTime: start.add(duration),
+    isAllDay: false,
+    priority: TaskPriority.high,
+    recurrenceRule: RecurrenceRule.none,
+    sourceType: CalendarSourceType.local,
+    createdAt: start,
+    updatedAt: start,
+  );
+}
+
+DateTime _todayAtHour(int hour) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, hour);
+}
+
+DateTime _currentHour() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, now.hour);
+}
+
+Future<void> _dragWithMouse(
+  WidgetTester tester,
+  Finder finder,
+  Offset offset,
+) async {
+  final start = tester.getCenter(finder);
+  final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await gesture.addPointer(location: start);
+  await tester.pump();
+  await gesture.down(start);
+  await tester.pump();
+  await gesture.moveBy(offset);
+  await tester.pump();
+  await gesture.up();
 }

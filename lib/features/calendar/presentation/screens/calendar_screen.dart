@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +47,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _now = DateTime.now();
   Timer? _nowTimer;
   CalendarOccurrence? _activeResizeOccurrence;
+  _TaskDragSession? _activeTaskDrag;
+  _TaskDropCandidate? _activeTaskDropCandidate;
   double _latestHorizontalScale = 1;
   double _timelineViewportWidth = 0;
 
@@ -408,10 +409,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<CalendarOccurrence> occurrences,
     CalendarRepository repository,
   ) {
+    final draggedOccurrenceId = _activeTaskDrag?.occurrence.instanceId;
+    final scrollBehavior = _timelineScrollBehavior(
+      scrollEnabled: _activeTaskDrag == null,
+    );
+    final scrollPhysics = _timelineScrollPhysics(
+      scrollEnabled: _activeTaskDrag == null,
+    );
     final positioned = _layoutOccurrences(occurrences, geometry);
-    final laneCount = positioned.isEmpty
+    final visiblePositioned = draggedOccurrenceId == null
+        ? positioned
+        : positioned
+              .where((item) => item.occurrence.instanceId != draggedOccurrenceId)
+              .toList();
+    final laneCount = visiblePositioned.isEmpty
         ? 1
-        : positioned.map((item) => item.lane).reduce(math.max) + 1;
+        : visiblePositioned.map((item) => item.lane).reduce(math.max) + 1;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -449,13 +462,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: Stack(
                   children: [
                     ScrollConfiguration(
-                      behavior: const MaterialScrollBehavior().copyWith(
-                        dragDevices: PointerDeviceKind.values.toSet(),
-                      ),
+                      behavior: scrollBehavior,
                       child: SingleChildScrollView(
                         key: _headerScrollKey,
                         controller: _headerScrollController,
                         scrollDirection: Axis.horizontal,
+                        physics: scrollPhysics,
                         child: SizedBox(
                           width: timelineWidth,
                           height: _headerHeight,
@@ -490,8 +502,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     _rowHeight + 32,
                   );
                   final totalRowsHeight =
-                      laneCount * effectiveRowHeight +
-                      math.max(0, laneCount - 1) * _rowGap;
+                      math.max(
+                        laneCount,
+                        (_activeTaskDropCandidate?.lane ?? -1) + 1,
+                      ) *
+                          effectiveRowHeight +
+                      math.max(
+                        0,
+                        math.max(
+                              laneCount,
+                              (_activeTaskDropCandidate?.lane ?? -1) + 1,
+                            ) -
+                            1,
+                      ) *
+                          _rowGap;
                   final contentHeight =
                       math.max(availableContentHeight, totalRowsHeight) + 32;
                   const topInset = 16.0;
@@ -511,9 +535,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(24),
                       child: ScrollConfiguration(
-                        behavior: const MaterialScrollBehavior().copyWith(
-                          dragDevices: PointerDeviceKind.values.toSet(),
-                        ),
+                        behavior: scrollBehavior,
                         child: Scrollbar(
                           controller: _bodyHorizontalController,
                           notificationPredicate: (notification) =>
@@ -523,6 +545,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             key: _bodyHorizontalScrollKey,
                             controller: _bodyHorizontalController,
                             scrollDirection: Axis.horizontal,
+                            physics: scrollPhysics,
                             child: SizedBox(
                               width: timelineWidth,
                               child: Scrollbar(
@@ -533,6 +556,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 child: SingleChildScrollView(
                                   key: _bodyVerticalScrollKey,
                                   controller: _bodyVerticalController,
+                                  physics: scrollPhysics,
                                   padding: const EdgeInsets.fromLTRB(
                                     0,
                                     16,
@@ -559,7 +583,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             child: CustomPaint(
                                               painter: _TimelineGridPainter(
                                                 geometry: geometry,
-                                                laneCount: laneCount,
+                                                laneCount: math.max(
+                                                  laneCount,
+                                                  (_activeTaskDropCandidate
+                                                              ?.lane ??
+                                                          -1) +
+                                                      1,
+                                                ),
                                                 topInset: topInset,
                                                 rowHeight: effectiveRowHeight,
                                                 rowGap: _rowGap,
@@ -613,7 +643,41 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                 ),
                                               ),
                                             ),
-                                          ...positioned.map((item) {
+                                          if (_activeTaskDropCandidate case final candidate?)
+                                            Positioned(
+                                              left: candidate.left,
+                                              top: candidate.top,
+                                              width: candidate.width,
+                                              height: effectiveRowHeight,
+                                              child: IgnorePointer(
+                                                child: DecoratedBox(
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        candidate.isValid
+                                                        ? AppTheme.accentBlue
+                                                              .withValues(
+                                                                alpha: 0.12,
+                                                              )
+                                                        : AppTheme.accentRed
+                                                              .withValues(
+                                                                alpha: 0.10,
+                                                              ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          18,
+                                                        ),
+                                                    border: Border.all(
+                                                      color:
+                                                          candidate.isValid
+                                                          ? AppTheme
+                                                                .accentBlue
+                                                          : AppTheme.accentRed,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ...visiblePositioned.map((item) {
                                             final left =
                                                 item.left * horizontalScale;
                                             return Positioned(
@@ -630,6 +694,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               height: effectiveRowHeight,
                                               child: _TimelineTaskCard(
                                                 occurrence: item.occurrence,
+                                                isDragging:
+                                                    _activeTaskDrag
+                                                        ?.occurrence
+                                                        .instanceId ==
+                                                    item.occurrence.instanceId,
                                                 onTap: () => _editTask(
                                                   context,
                                                   occurrence: item.occurrence,
@@ -639,17 +708,69 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     repository.deleteTask(
                                                       item.occurrence.task,
                                                     ),
-                                                onMove: (dx) => _moveOccurrence(
-                                                  item.occurrence,
-                                                  geometry,
-                                                  dx,
-                                                  repository,
-                                                  horizontalScale:
-                                                      horizontalScale,
-                                                ),
-                                                onResizeBegin: () =>
-                                                    _activeResizeOccurrence =
-                                                        item.occurrence,
+                                                onMoveStart: () =>
+                                                    _startOccurrenceDrag(
+                                                      item,
+                                                      left: left,
+                                                      top:
+                                                          topInset +
+                                                          item.lane *
+                                                              (effectiveRowHeight +
+                                                                  _rowGap),
+                                                      width: math.min(
+                                                        item.width *
+                                                            horizontalScale,
+                                                        timelineWidth - left,
+                                                      ),
+                                                      height:
+                                                          effectiveRowHeight,
+                                                      geometry: geometry,
+                                                      horizontalScale:
+                                                          horizontalScale,
+                                                      timelineWidth:
+                                                          timelineWidth,
+                                                      topInset: topInset,
+                                                      rowHeight:
+                                                          effectiveRowHeight,
+                                                      rowGap: _rowGap,
+                                                      positionedOccurrences:
+                                                          visiblePositioned
+                                                              .where(
+                                                                (candidate) =>
+                                                                    candidate
+                                                                        .occurrence
+                                                                        .instanceId !=
+                                                                    item
+                                                                        .occurrence
+                                                                        .instanceId,
+                                                              )
+                                                              .toList(),
+                                                    ),
+                                                onMoveUpdate: (delta) =>
+                                                    _updateOccurrenceDrag(
+                                                      delta,
+                                                      geometry: geometry,
+                                                      horizontalScale:
+                                                          horizontalScale,
+                                                      timelineWidth:
+                                                          timelineWidth,
+                                                      topInset: topInset,
+                                                      rowHeight:
+                                                          effectiveRowHeight,
+                                                      rowGap: _rowGap,
+                                                      positionedOccurrences:
+                                                          visiblePositioned,
+                                                    ),
+                                                onMoveEnd: () =>
+                                                    _finishOccurrenceDrag(
+                                                      repository,
+                                                    ),
+                                                onMoveCancel: _cancelOccurrenceDrag,
+                                                onResizeBegin: () {
+                                                  _cancelOccurrenceDrag();
+                                                  _activeResizeOccurrence =
+                                                      item.occurrence;
+                                                },
                                                 onResizeStart: (dx) =>
                                                     _resizeOccurrence(
                                                       _activeResizeOccurrence ??
@@ -675,6 +796,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               ),
                                             );
                                           }),
+                                          if (_activeTaskDrag case final drag?)
+                                            Positioned(
+                                              left: drag.previewLeft,
+                                              top: drag.previewTop,
+                                              width: drag.width,
+                                              height: drag.height,
+                                              child: IgnorePointer(
+                                                child: Opacity(
+                                                  opacity:
+                                                      _activeTaskDropCandidate
+                                                              ?.isValid ??
+                                                          false
+                                                      ? 0.94
+                                                      : 0.62,
+                                                  child: _TimelineTaskCard(
+                                                    occurrence: drag.occurrence,
+                                                    isPreview: true,
+                                                    onTap: () {},
+                                                    onDelete: () {},
+                                                    onMoveStart: () {},
+                                                    onMoveUpdate: (_) {},
+                                                    onMoveEnd: () {},
+                                                    onMoveCancel: () {},
+                                                    onResizeBegin: () {},
+                                                    onResizeStart: (_) {},
+                                                    onResizeEnd: (_) {},
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -781,22 +932,150 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  Future<void> _moveOccurrence(
-    CalendarOccurrence occurrence,
-    TimelineGeometry geometry,
-    double dx,
-    CalendarRepository repository, {
+  void _startOccurrenceDrag(
+    _PositionedOccurrence occurrence, {
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+    required TimelineGeometry geometry,
     required double horizontalScale,
-  }) async {
-    final delta = geometry.deltaForPixels(dx / horizontalScale);
-    final candidateStart = geometry.snap(occurrence.start.add(delta));
-    final candidateEnd = candidateStart.add(occurrence.duration);
+    required double timelineWidth,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
+    required List<_PositionedOccurrence> positionedOccurrences,
+  }) {
+    final session = _TaskDragSession(
+      occurrence: occurrence.occurrence,
+      width: width,
+      height: height,
+      originLeft: left,
+      originTop: top,
+      previewLeft: left,
+      previewTop: top,
+    );
+    setState(() {
+      _activeTaskDrag = session;
+      _activeTaskDropCandidate = _buildTaskDropCandidate(
+        session,
+        geometry: geometry,
+        horizontalScale: horizontalScale,
+        timelineWidth: timelineWidth,
+        topInset: topInset,
+        rowHeight: rowHeight,
+        rowGap: rowGap,
+        positionedOccurrences: positionedOccurrences,
+      );
+    });
+  }
+
+  void _updateOccurrenceDrag(
+    Offset delta, {
+    required TimelineGeometry geometry,
+    required double horizontalScale,
+    required double timelineWidth,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
+    required List<_PositionedOccurrence> positionedOccurrences,
+  }) {
+    final drag = _activeTaskDrag;
+    if (drag == null) {
+      return;
+    }
+    final updatedSession = drag.copyWith(
+      previewLeft: drag.previewLeft + delta.dx,
+      previewTop: drag.previewTop + delta.dy,
+    );
+    setState(() {
+      _activeTaskDrag = updatedSession;
+      _activeTaskDropCandidate = _buildTaskDropCandidate(
+        updatedSession,
+        geometry: geometry,
+        horizontalScale: horizontalScale,
+        timelineWidth: timelineWidth,
+        topInset: topInset,
+        rowHeight: rowHeight,
+        rowGap: rowGap,
+        positionedOccurrences: positionedOccurrences,
+      );
+    });
+  }
+
+  Future<void> _finishOccurrenceDrag(CalendarRepository repository) async {
+    final drag = _activeTaskDrag;
+    final candidate = _activeTaskDropCandidate;
+    _activeTaskDrag = null;
+    _activeTaskDropCandidate = null;
+    if (mounted) {
+      setState(() {});
+    }
+    if (drag == null || candidate == null || !candidate.isValid) {
+      return;
+    }
+    if (candidate.start == drag.occurrence.start &&
+        candidate.end == drag.occurrence.end) {
+      return;
+    }
     await repository.saveTask(
-      occurrence.task.copyWith(
-        startDateTime: candidateStart,
-        endDateTime: candidateEnd,
+      drag.occurrence.task.copyWith(
+        startDateTime: candidate.start,
+        endDateTime: candidate.end,
         updatedAt: DateTime.now(),
       ),
+    );
+  }
+
+  void _cancelOccurrenceDrag() {
+    if (_activeTaskDrag == null && _activeTaskDropCandidate == null) {
+      return;
+    }
+    setState(() {
+      _activeTaskDrag = null;
+      _activeTaskDropCandidate = null;
+    });
+  }
+
+  _TaskDropCandidate _buildTaskDropCandidate(
+    _TaskDragSession session, {
+    required double horizontalScale,
+    required TimelineGeometry geometry,
+    required double timelineWidth,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
+    required List<_PositionedOccurrence> positionedOccurrences,
+  }) {
+    final resolved = resolveTaskDropCandidate(
+      occurrence: session.occurrence,
+      previewLeft: session.previewLeft,
+      previewTop: session.previewTop,
+      width: session.width,
+      horizontalScale: horizontalScale,
+      geometry: geometry,
+      timelineWidth: timelineWidth,
+      topInset: topInset,
+      rowHeight: rowHeight,
+      rowGap: rowGap,
+      occupiedLanes: positionedOccurrences
+          .map(
+            (item) => OccupiedTaskLane(
+              lane: item.lane,
+              start: item.occurrence.start,
+              end: item.occurrence.end,
+            ),
+          )
+          .toList(),
+    );
+    return _TaskDropCandidate(
+      lane: resolved.lane,
+      left: resolved.left,
+      top: resolved.top,
+      width: resolved.width,
+      start: resolved.start,
+      end: resolved.end,
+      isValid: resolved.isValid,
     );
   }
 
@@ -896,6 +1175,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       return 1;
     }
     return viewportWidth / geometry.width;
+  }
+
+  ScrollBehavior _timelineScrollBehavior({required bool scrollEnabled}) {
+    return const MaterialScrollBehavior().copyWith(
+      dragDevices: scrollEnabled
+          ? PointerDeviceKind.values.toSet()
+          : const <PointerDeviceKind>{},
+    );
+  }
+
+  ScrollPhysics _timelineScrollPhysics({required bool scrollEnabled}) {
+    return scrollEnabled
+        ? const ClampingScrollPhysics()
+        : const NeverScrollableScrollPhysics();
   }
 }
 
@@ -1320,82 +1613,127 @@ class _TimelineGridPainter extends CustomPainter {
   }
 }
 
-class _TimelineTaskCard extends StatelessWidget {
+class _TimelineTaskCard extends StatefulWidget {
   const _TimelineTaskCard({
     required this.occurrence,
     required this.onTap,
     required this.onDelete,
-    required this.onMove,
+    required this.onMoveStart,
+    required this.onMoveUpdate,
+    required this.onMoveEnd,
+    required this.onMoveCancel,
     required this.onResizeBegin,
     required this.onResizeStart,
     required this.onResizeEnd,
+    this.isPreview = false,
+    this.isDragging = false,
   });
 
   final CalendarOccurrence occurrence;
   final VoidCallback onTap;
   final VoidCallback onDelete;
-  final ValueChanged<double> onMove;
+  final VoidCallback onMoveStart;
+  final ValueChanged<Offset> onMoveUpdate;
+  final VoidCallback onMoveEnd;
+  final VoidCallback onMoveCancel;
   final VoidCallback onResizeBegin;
   final ValueChanged<double> onResizeStart;
   final ValueChanged<double> onResizeEnd;
+  final bool isPreview;
+  final bool isDragging;
+
+  @override
+  State<_TimelineTaskCard> createState() => _TimelineTaskCardState();
+}
+
+class _TimelineTaskCardState extends State<_TimelineTaskCard> {
+  static const _dragStartDistance = 4.0;
+
+  int? _activePointer;
+  Offset? _pointerDownPosition;
+  Offset? _lastPointerPosition;
+  bool _dragStarted = false;
 
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      cursor: widget.isPreview
+          ? MouseCursor.defer
+          : widget.isDragging
+          ? SystemMouseCursors.grabbing
+          : SystemMouseCursors.click,
       child: Material(
         color: Colors.transparent,
         child: GestureDetector(
-          onSecondaryTapDown: (details) {
-            _showTaskMenu(context, details.globalPosition);
-          },
-          onLongPressStart: (details) {
-            _showTaskMenu(context, details.globalPosition);
-          },
+          onSecondaryTapDown: widget.isPreview
+              ? null
+              : (details) {
+                  _showTaskMenu(context, details.globalPosition);
+                },
+          onLongPressStart: widget.isPreview
+              ? null
+              : (details) {
+                  _showTaskMenu(context, details.globalPosition);
+                },
           child: Container(
             decoration: BoxDecoration(
-              color: AppTheme.neutralTask,
+              color: widget.isDragging
+                  ? AppTheme.neutralTask.withValues(alpha: 0.24)
+                  : AppTheme.neutralTask,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppTheme.border),
+              border: Border.all(
+                color: widget.isPreview
+                    ? AppTheme.accentBlue
+                    : AppTheme.border,
+              ),
             ),
             child: Stack(
               children: [
                 Positioned.fill(
                   child: GestureDetector(
-                    onTap: onTap,
-                    onPanUpdate: (details) => onMove(details.delta.dx),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                      child: ClipRect(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              occurrence.task.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                height: 1.2,
-                              ),
-                            ),
-                            if (occurrence.task.description.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  occurrence.task.description,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.textSecondary,
-                                    height: 1.2,
-                                  ),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.isPreview ? null : widget.onTap,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: widget.isPreview ? null : _handlePointerDown,
+                      onPointerMove: widget.isPreview ? null : _handlePointerMove,
+                      onPointerUp: widget.isPreview ? null : _handlePointerUp,
+                      onPointerCancel: widget.isPreview
+                          ? null
+                          : _handlePointerCancel,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        child: ClipRect(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                widget.occurrence.task.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.2,
                                 ),
                               ),
-                          ],
+                              if (widget.occurrence.task.description.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    widget.occurrence.task.description,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.textSecondary,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1404,15 +1742,15 @@ class _TimelineTaskCard extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: _ResizeHandle(
-                    onDragStart: onResizeBegin,
-                    onDrag: onResizeStart,
+                    onDragStart: widget.onResizeBegin,
+                    onDrag: widget.onResizeStart,
                   ),
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: _ResizeHandle(
-                    onDragStart: onResizeBegin,
-                    onDrag: onResizeEnd,
+                    onDragStart: widget.onResizeBegin,
+                    onDrag: widget.onResizeEnd,
                   ),
                 ),
               ],
@@ -1421,6 +1759,64 @@ class _TimelineTaskCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kPrimaryMouseButton) {
+      return;
+    }
+    _activePointer = event.pointer;
+    _pointerDownPosition = event.position;
+    _lastPointerPosition = event.position;
+    _dragStarted = false;
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (_activePointer != event.pointer || _lastPointerPosition == null) {
+      return;
+    }
+
+    final delta = event.position - _lastPointerPosition!;
+    if (!_dragStarted) {
+      final totalDistance =
+          (event.position - _pointerDownPosition!).distanceSquared;
+      if (totalDistance < _dragStartDistance * _dragStartDistance) {
+        return;
+      }
+      _dragStarted = true;
+      widget.onMoveStart();
+    }
+
+    widget.onMoveUpdate(delta);
+    _lastPointerPosition = event.position;
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    if (_activePointer != event.pointer) {
+      return;
+    }
+    if (_dragStarted) {
+      widget.onMoveEnd();
+    }
+    _resetPointerState();
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (_activePointer != event.pointer) {
+      return;
+    }
+    if (_dragStarted) {
+      widget.onMoveCancel();
+    }
+    _resetPointerState();
+  }
+
+  void _resetPointerState() {
+    _activePointer = null;
+    _pointerDownPosition = null;
+    _lastPointerPosition = null;
+    _dragStarted = false;
   }
 
   Future<void> _showTaskMenu(
@@ -1448,9 +1844,9 @@ class _TimelineTaskCard extends StatelessWidget {
 
     switch (action) {
       case _TaskCardAction.edit:
-        onTap();
+        widget.onTap();
       case _TaskCardAction.delete:
-        onDelete();
+        widget.onDelete();
       case null:
         break;
     }
@@ -1493,6 +1889,87 @@ class _ResizeHandleState extends State<_ResizeHandle> {
   }
 }
 
+@visibleForTesting
+class OccupiedTaskLane {
+  const OccupiedTaskLane({
+    required this.lane,
+    required this.start,
+    required this.end,
+  });
+
+  final int lane;
+  final DateTime start;
+  final DateTime end;
+}
+
+@visibleForTesting
+class ResolvedTaskDropCandidate {
+  const ResolvedTaskDropCandidate({
+    required this.lane,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.start,
+    required this.end,
+    required this.isValid,
+  });
+
+  final int lane;
+  final double left;
+  final double top;
+  final double width;
+  final DateTime start;
+  final DateTime end;
+  final bool isValid;
+}
+
+@visibleForTesting
+ResolvedTaskDropCandidate resolveTaskDropCandidate({
+  required CalendarOccurrence occurrence,
+  required double previewLeft,
+  required double previewTop,
+  required double width,
+  required double horizontalScale,
+  required TimelineGeometry geometry,
+  required double timelineWidth,
+  required double topInset,
+  required double rowHeight,
+  required double rowGap,
+  required List<OccupiedTaskLane> occupiedLanes,
+}) {
+  final maxLeft = math.max(0.0, timelineWidth - width);
+  final left = previewLeft.clamp(0.0, maxLeft).toDouble();
+  final laneExtent = rowHeight + rowGap;
+  final hoveredLane = math.max(
+    0,
+    ((previewTop - topInset + rowHeight / 2) / laneExtent).floor(),
+  );
+  final candidateTop = topInset + hoveredLane * laneExtent;
+  final candidateStart = geometry.snap(
+    geometry.dateTimeForOffset(left / horizontalScale),
+  );
+  final candidateEnd = candidateStart.add(occurrence.duration);
+  final overlaps = occupiedLanes.any((item) {
+    if (item.lane != hoveredLane) {
+      return false;
+    }
+    return candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
+  });
+  final isWithinRange =
+      !candidateStart.isBefore(geometry.start) &&
+      !candidateEnd.isAfter(geometry.end);
+
+  return ResolvedTaskDropCandidate(
+    lane: hoveredLane,
+    left: geometry.positionOf(candidateStart) * horizontalScale,
+    top: candidateTop,
+    width: width,
+    start: candidateStart,
+    end: candidateEnd,
+    isValid: isWithinRange && !overlaps,
+  );
+}
+
 class _PositionedOccurrence {
   const _PositionedOccurrence({
     required this.occurrence,
@@ -1505,4 +1982,56 @@ class _PositionedOccurrence {
   final int lane;
   final double left;
   final double width;
+}
+
+class _TaskDragSession {
+  const _TaskDragSession({
+    required this.occurrence,
+    required this.width,
+    required this.height,
+    required this.originLeft,
+    required this.originTop,
+    required this.previewLeft,
+    required this.previewTop,
+  });
+
+  final CalendarOccurrence occurrence;
+  final double width;
+  final double height;
+  final double originLeft;
+  final double originTop;
+  final double previewLeft;
+  final double previewTop;
+
+  _TaskDragSession copyWith({double? previewLeft, double? previewTop}) {
+    return _TaskDragSession(
+      occurrence: occurrence,
+      width: width,
+      height: height,
+      originLeft: originLeft,
+      originTop: originTop,
+      previewLeft: previewLeft ?? this.previewLeft,
+      previewTop: previewTop ?? this.previewTop,
+    );
+  }
+}
+
+class _TaskDropCandidate {
+  const _TaskDropCandidate({
+    required this.lane,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.start,
+    required this.end,
+    required this.isValid,
+  });
+
+  final int lane;
+  final double left;
+  final double top;
+  final double width;
+  final DateTime start;
+  final DateTime end;
+  final bool isValid;
 }
