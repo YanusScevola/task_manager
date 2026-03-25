@@ -574,8 +574,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                           context,
                                           geometry: geometry,
                                           tapDx: details.localPosition.dx,
+                                          tapDy: details.localPosition.dy,
                                           repository: repository,
                                           horizontalScale: horizontalScale,
+                                          topInset: topInset,
+                                          rowHeight: effectiveRowHeight,
+                                          rowGap: _rowGap,
                                         );
                                       },
                                       child: Stack(
@@ -904,16 +908,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     BuildContext context, {
     required TimelineGeometry geometry,
     required double tapDx,
+    required double tapDy,
     required CalendarRepository repository,
     required double horizontalScale,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
   }) async {
     final start = geometry.snap(
       geometry.dateTimeForOffset(tapDx / horizontalScale),
     );
     final end = start.add(_defaultDurationForMode(geometry.mode));
+    final lane = _laneForVerticalOffset(
+      previewTop: tapDy,
+      topInset: topInset,
+      rowHeight: rowHeight,
+      rowGap: rowGap,
+    );
     final result = await showTaskEditorDialog(context, start: start, end: end);
     if (result?.intent == TaskEditorIntent.save && result?.task != null) {
-      await repository.saveTask(result!.task!);
+      await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
     }
   }
 
@@ -966,13 +980,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       previewLeft: left,
       previewTop: top,
     );
-    debugPrint(
-      '[TaskDrag] start task="${occurrence.occurrence.task.title}" '
-      'instance=${occurrence.occurrence.instanceId} '
-      'origin=(${left.toStringAsFixed(1)}, ${top.toStringAsFixed(1)}) '
-      'range=${occurrence.occurrence.start} -> ${occurrence.occurrence.end} '
-      'lane=${occurrence.occurrence.task.laneIndex ?? occurrence.lane}',
-    );
     setState(() {
       _activeTaskDrag = session;
       _activeTaskDropCandidate = _buildTaskDropCandidate(
@@ -1019,13 +1026,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         positionedOccurrences: positionedOccurrences,
       );
     });
-    final candidate = _activeTaskDropCandidate;
-    debugPrint(
-      '[TaskDrag] update task="${drag.occurrence.task.title}" '
-      'delta=(${delta.dx.toStringAsFixed(1)}, ${delta.dy.toStringAsFixed(1)}) '
-      'preview=(${updatedSession.previewLeft.toStringAsFixed(1)}, ${updatedSession.previewTop.toStringAsFixed(1)}) '
-      'candidate=${candidate == null ? 'null' : '${candidate.start} -> ${candidate.end} lane=${candidate.lane} valid=${candidate.isValid} reason=${candidate.invalidReason ?? 'ok'}'}',
-    );
   }
 
   Future<void> _finishOccurrenceDrag(CalendarRepository repository) async {
@@ -1037,31 +1037,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       setState(() {});
     }
     if (drag == null || candidate == null || !candidate.isValid) {
-      debugPrint(
-        '[TaskDrag] drop rejected '
-        'task="${drag?.occurrence.task.title}" '
-        'candidate=${candidate == null ? 'null' : '${candidate.start} -> ${candidate.end} lane=${candidate.lane}'} '
-        'reason=${candidate?.invalidReason ?? 'missing-or-invalid'}',
-      );
       return;
     }
     final currentLane = drag.occurrence.task.laneIndex ?? 0;
     if (candidate.start == drag.occurrence.start &&
         candidate.end == drag.occurrence.end &&
         candidate.lane == currentLane) {
-      debugPrint(
-        '[TaskDrag] drop skipped task="${drag.occurrence.task.title}" '
-        'reason=unchanged-position '
-        'candidate=${candidate.start} -> ${candidate.end} lane=${candidate.lane} '
-        'currentLane=$currentLane',
-      );
       return;
     }
-    debugPrint(
-      '[TaskDrag] drop accepted task="${drag.occurrence.task.title}" '
-      'from=${drag.occurrence.start} -> ${drag.occurrence.end} '
-      'to=${candidate.start} -> ${candidate.end} lane=${candidate.lane}',
-    );
     await repository.saveTask(
       drag.occurrence.task.copyWith(
         startDateTime: candidate.start,
@@ -1135,14 +1118,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool resizeStart,
     required double horizontalScale,
   }) async {
-    debugPrint(
-      '[Resize] _resizeOccurrence called: resizeStart=$resizeStart '
-      'dx=$dx scale=$horizontalScale '
-      'task="${occurrence.task.title}" '
-      'start=${occurrence.start} end=${occurrence.end}',
-    );
     final delta = geometry.deltaForPixels(dx / horizontalScale);
-    debugPrint('[Resize] delta=$delta slot=${geometry.slot}');
     DateTime nextStart = occurrence.start;
     DateTime nextEnd = occurrence.end;
     if (resizeStart) {
@@ -1156,9 +1132,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         nextEnd = nextStart.add(geometry.slot);
       }
     }
-    debugPrint(
-      '[Resize] saving: nextStart=$nextStart nextEnd=$nextEnd',
-    );
     await repository.saveTask(
       occurrence.task.copyWith(
         startDateTime: nextStart,
@@ -1249,6 +1222,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return scrollEnabled
         ? const ClampingScrollPhysics()
         : const NeverScrollableScrollPhysics();
+  }
+
+  int _laneForVerticalOffset({
+    required double previewTop,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
+  }) {
+    final laneExtent = rowHeight + rowGap;
+    return math.max(
+      0,
+      ((previewTop - topInset + rowHeight / 2) / laneExtent).floor(),
+    );
   }
 }
 
