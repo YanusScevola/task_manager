@@ -157,5 +157,37 @@ void main() {
         DateTime(2026, 3, 25),
       );
     });
+
+    test('month mode snaps movement to one hour', () {
+      final geometry = TimelineGeometry.fromAnchor(
+        CalendarViewMode.month,
+        DateTime(2026, 3, 17),
+      );
+
+      expect(
+        geometry.snap(DateTime(2026, 3, 17, 10, 29)),
+        DateTime(2026, 3, 17, 10),
+      );
+      expect(
+        geometry.snap(DateTime(2026, 3, 17, 10, 31)),
+        DateTime(2026, 3, 17, 11),
+      );
+    });
+
+    test('year mode snaps movement to nearest month boundary', () {
+      final geometry = TimelineGeometry.fromAnchor(
+        CalendarViewMode.year,
+        DateTime(2026, 3, 17),
+      );
+
+      expect(
+        geometry.snap(DateTime(2026, 3, 10)),
+        DateTime(2026, 3, 1),
+      );
+      expect(
+        geometry.snap(DateTime(2026, 3, 20)),
+        DateTime(2026, 4, 1),
+      );
+    });
   });
 }
