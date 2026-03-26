@@ -91,6 +91,45 @@ void main() {
     expect(candidate.end, start.add(const Duration(hours: 3)));
   });
 
+  test('resolveTaskDropCandidate stays valid for a long hours task that only partially fits the loaded range', () {
+    final start = _todayAtHour(10);
+    final task = _buildTask(
+      id: '1',
+      title: 'Long planning block',
+      start: start,
+      duration: const Duration(hours: 60),
+    );
+    final occurrence = CalendarOccurrence(
+      instanceId: task.id,
+      task: task,
+      start: task.startDateTime,
+      end: task.endDateTime,
+      isRecurringInstance: false,
+    );
+    final geometry = TimelineGeometry.fromAnchor(
+      CalendarViewMode.hours,
+      start,
+      bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
+
+    final candidate = resolveTaskDropCandidate(
+      occurrence: occurrence,
+      previewLeft: geometry.positionOf(start.add(const Duration(minutes: 15))),
+      previewTop: 16,
+      width: geometry.minimumWidthForDuration(task.duration),
+      horizontalScale: 1,
+      geometry: geometry,
+      timelineWidth: geometry.width,
+      topInset: 16,
+      rowHeight: 66,
+      rowGap: 12,
+      occupiedLanes: const [],
+    );
+
+    expect(candidate.isValid, isTrue);
+    expect(candidate.invalidReason, isNull);
+  });
+
   test('resize sensitivity matches week for month and year', () {
     expect(resizeDragSensitivityForMode(CalendarViewMode.hours), 1);
     expect(resizeDragSensitivityForMode(CalendarViewMode.day), 1);

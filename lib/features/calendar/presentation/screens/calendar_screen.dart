@@ -2296,10 +2296,10 @@ ResolvedTaskDropCandidate resolveTaskDropCandidate({
     }
     return overlapped;
   });
-  final isWithinRange =
-      !candidateStart.isBefore(geometry.start) &&
-      !candidateEnd.isAfter(geometry.end);
-  final invalidReason = !isWithinRange
+  final intersectsLoadedRange =
+      candidateEnd.isAfter(geometry.start) &&
+      candidateStart.isBefore(geometry.end);
+  final invalidReason = !intersectsLoadedRange
       ? 'out-of-range visible=${geometry.start}..${geometry.end}'
       : overlaps
       ? 'overlap lane=$hoveredLane '
@@ -2315,7 +2315,7 @@ ResolvedTaskDropCandidate resolveTaskDropCandidate({
     width: width,
     start: candidateStart,
     end: candidateEnd,
-    isValid: isWithinRange && !overlaps,
+    isValid: intersectsLoadedRange && !overlaps,
     invalidReason: invalidReason,
   );
 }
