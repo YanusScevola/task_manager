@@ -19,6 +19,8 @@ import 'package:task_manager_app/features/calendar/presentation/widgets/task_edi
 const _headerPrimaryRowHeight = 32.0;
 const _headerSecondaryRowHeight = 46.0;
 const _headerPrimaryLabelLeftPadding = 8.0;
+const _paginationEdgeTolerance = 0.5;
+const _paginationPrefetchDistance = 100.0;
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -153,24 +155,38 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (geometry == null || !_bodyHorizontalController.hasClients) {
       return;
     }
-    final viewportDimension =
-        _bodyHorizontalController.position.viewportDimension;
+    final position = _bodyHorizontalController.position;
+    final viewportDimension = position.viewportDimension;
     if (viewportDimension <= 0) {
       return;
     }
-    final centerOffset =
-        _bodyHorizontalController.offset + viewportDimension / 2;
-    final centerDate = geometry.dateTimeForOffset(
-      centerOffset / _latestHorizontalScale,
-    );
 
-    // Record where centerDate sits in pixels before pages are added.
-    final oldCenterPixel =
-        geometry.positionOf(centerDate) * _latestHorizontalScale;
+    final currentOffset = position.pixels;
+    final prefetchThreshold = math.min(
+      _paginationPrefetchDistance,
+      viewportDimension / 3,
+    );
+    final isAtLeftEdge =
+        currentOffset <= prefetchThreshold + _paginationEdgeTolerance;
+    final isAtRightEdge =
+        currentOffset >=
+        position.maxScrollExtent - prefetchThreshold - _paginationEdgeTolerance;
+
+    if (!isAtLeftEdge && !isAtRightEdge) {
+      return;
+    }
+
+    final edgeOffset = isAtLeftEdge
+        ? currentOffset
+        : currentOffset + viewportDimension;
+    final edgeDate = geometry.dateTimeForOffset(
+      edgeOffset / _latestHorizontalScale,
+    );
+    final oldEdgePixel = geometry.positionOf(edgeDate) * _latestHorizontalScale;
 
     final update = ref
         .read(calendarControllerProvider.notifier)
-        .ensurePageForDate(centerDate);
+        .ensurePageForDate(edgeDate);
 
     if (update.pagesChanged) {
       // timelineGeometryProvider is a synchronous Provider — Riverpod
@@ -180,8 +196,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         newGeometry,
         _timelineViewportWidth,
       );
-      final delta =
-          newGeometry.positionOf(centerDate) * newScale - oldCenterPixel;
+      final delta = newGeometry.positionOf(edgeDate) * newScale - oldEdgePixel;
 
       if (delta.abs() > 0.5) {
         // Apply correction SYNCHRONOUSLY — before the next build/layout phase.
