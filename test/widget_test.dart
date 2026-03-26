@@ -91,6 +91,32 @@ void main() {
     expect(candidate.end, start.add(const Duration(hours: 3)));
   });
 
+  test('resize sensitivity decreases for month and year only', () {
+    expect(resizeDragSensitivityForMode(CalendarViewMode.hours), 1);
+    expect(resizeDragSensitivityForMode(CalendarViewMode.day), 1);
+    expect(resizeDragSensitivityForMode(CalendarViewMode.week), 1);
+    expect(
+      resizeDragSensitivityForMode(CalendarViewMode.month),
+      greaterThan(resizeDragSensitivityForMode(CalendarViewMode.week)),
+    );
+    expect(
+      resizeDragSensitivityForMode(CalendarViewMode.year),
+      greaterThan(resizeDragSensitivityForMode(CalendarViewMode.month)),
+    );
+  });
+
+  test('resize snap step for month is smaller than week', () {
+    expect(resizeSnapStepForMode(CalendarViewMode.week), const Duration(hours: 1));
+    expect(
+      resizeSnapStepForMode(CalendarViewMode.month),
+      lessThan(resizeSnapStepForMode(CalendarViewMode.week)),
+    );
+    expect(
+      resizeSnapStepForMode(CalendarViewMode.year),
+      lessThan(resizeSnapStepForMode(CalendarViewMode.month)),
+    );
+  });
+
   testWidgets('dropping task on an occupied lane does not save', (tester) async {
     final repository = _FakeCalendarRepository(
       tasks: [

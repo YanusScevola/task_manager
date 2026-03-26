@@ -1217,18 +1217,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool resizeStart,
     required double horizontalScale,
   }) async {
-    final delta = geometry.deltaForPixels(dx / horizontalScale);
+    final delta = geometry.deltaForPixels(
+      dx / horizontalScale / resizeDragSensitivityForMode(geometry.mode),
+    );
+    final resizeStep = resizeSnapStepForMode(geometry.mode);
     DateTime nextStart = occurrence.start;
     DateTime nextEnd = occurrence.end;
     if (resizeStart) {
-      nextStart = geometry.snap(occurrence.start.add(delta));
+      nextStart = _snapToResizeStep(
+        geometry: geometry,
+        dateTime: occurrence.start.add(delta),
+        step: resizeStep,
+      );
       if (!nextStart.isBefore(nextEnd)) {
-        nextStart = nextEnd.subtract(geometry.slot);
+        nextStart = nextEnd.subtract(resizeStep);
       }
     } else {
-      nextEnd = geometry.snap(occurrence.end.add(delta));
+      nextEnd = _snapToResizeStep(
+        geometry: geometry,
+        dateTime: occurrence.end.add(delta),
+        step: resizeStep,
+      );
       if (!nextEnd.isAfter(nextStart)) {
-        nextEnd = nextStart.add(geometry.slot);
+        nextEnd = nextStart.add(resizeStep);
       }
     }
     await repository.saveTask(
@@ -1582,6 +1593,46 @@ class _CalendarTopBar extends StatelessWidget {
       ),
     );
   }
+}
+
+@visibleForTesting
+double resizeDragSensitivityForMode(CalendarViewMode mode) {
+  switch (mode) {
+    case CalendarViewMode.hours:
+    case CalendarViewMode.day:
+    case CalendarViewMode.week:
+      return 1;
+    case CalendarViewMode.month:
+      return 1.35;
+    case CalendarViewMode.year:
+      return 1.7;
+  }
+}
+
+@visibleForTesting
+Duration resizeSnapStepForMode(CalendarViewMode mode) {
+  switch (mode) {
+    case CalendarViewMode.hours:
+      return const Duration(minutes: 15);
+    case CalendarViewMode.day:
+      return const Duration(minutes: 15);
+    case CalendarViewMode.week:
+      return const Duration(hours: 1);
+    case CalendarViewMode.month:
+      return const Duration(minutes: 30);
+    case CalendarViewMode.year:
+      return const Duration(minutes: 15);
+  }
+}
+
+DateTime _snapToResizeStep({
+  required TimelineGeometry geometry,
+  required DateTime dateTime,
+  required Duration step,
+}) {
+  final minutes = dateTime.difference(geometry.start).inMinutes;
+  final snappedMinutes = (minutes / step.inMinutes).round() * step.inMinutes;
+  return geometry.start.add(Duration(minutes: snappedMinutes));
 }
 
 class _HeaderPainter extends CustomPainter {
