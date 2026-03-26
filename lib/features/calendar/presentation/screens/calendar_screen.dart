@@ -548,7 +548,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 physics: verticalScrollPhysics,
                                 padding: const EdgeInsets.fromLTRB(
                                   0,
-                                  16,
+                                  0,
                                   0,
                                   24,
                                 ),
@@ -585,51 +585,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               ),
                                             ),
                                           ),
-                                          if (_now.isAfter(geometry.start) &&
-                                              _now.isBefore(geometry.end))
-                                            Positioned(
-                                              left:
-                                                  geometry.positionOf(_now) *
-                                                      horizontalScale -
-                                                  28,
-                                              top: 0,
-                                              bottom: 0,
-                                              width: 56,
-                                              child: IgnorePointer(
-                                                child: Column(
-                                                  children: [
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            bottom: 4,
-                                                          ),
-                                                      child: Text(
-                                                        '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}:${_now.second.toString().padLeft(2, '0')}',
-                                                        textAlign:
-                                                            TextAlign.center,
-                                                        style: const TextStyle(
-                                                          fontSize: 10,
-                                                          color: AppTheme
-                                                              .accentRed,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          height: 1,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    Expanded(
-                                                      child: Center(
-                                                        child: Container(
-                                                          width: 1,
-                                                          color: AppTheme
-                                                              .accentRed,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
                                           if (_activeTaskDropCandidate
                                               case final candidate?)
                                             Positioned(
@@ -814,6 +769,52 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     onResizeStart: (_) {},
                                                     onResizeEnd: (_) {},
                                                   ),
+                                                ),
+                                              ),
+                                            ),
+                                          if (_now.isAfter(geometry.start) &&
+                                              _now.isBefore(geometry.end))
+                                            Positioned(
+                                              left:
+                                                  geometry.positionOf(_now) *
+                                                      horizontalScale -
+                                                  28,
+                                              top: 0,
+                                              bottom: 0,
+                                              width: 56,
+                                              child: IgnorePointer(
+                                                child: Column(
+                                                  children: [
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: 3,
+                                                            bottom: 3,
+                                                          ),
+                                                      child: Text(
+                                                        '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}:${_now.second.toString().padLeft(2, '0')}',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: const TextStyle(
+                                                          fontSize: 10,
+                                                          color: AppTheme
+                                                              .accentRed,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          height: 1,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    Expanded(
+                                                      child: Center(
+                                                        child: Container(
+                                                          width: 1,
+                                                          color: AppTheme
+                                                              .accentRed,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
                                             ),
