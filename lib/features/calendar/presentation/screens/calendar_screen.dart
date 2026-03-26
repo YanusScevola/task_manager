@@ -436,11 +436,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const horizontalInset = 16.0;
-        final timelineViewportWidth = math.max(
-          0.0,
-          constraints.maxWidth - horizontalInset * 2,
-        );
+        final timelineViewportWidth = math.max(0.0, constraints.maxWidth);
         final horizontalScale = _timelineHorizontalScale(
           geometry,
           timelineViewportWidth,
@@ -454,154 +450,133 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           children: [
             Container(
               height: _headerHeight,
-              margin: const EdgeInsets.fromLTRB(
-                horizontalInset,
-                0,
-                horizontalInset,
-                12,
-              ),
+              margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 color: AppTheme.panel,
-                borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: AppTheme.border),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  children: [
-                    ScrollConfiguration(
-                      behavior: scrollBehavior,
-                      child: SingleChildScrollView(
-                        key: _headerScrollKey,
-                        controller: _headerScrollController,
-                        scrollDirection: Axis.horizontal,
-                        physics: scrollPhysics,
-                        child: SizedBox(
-                          width: timelineWidth,
-                          height: _headerHeight,
-                          child: CustomPaint(
-                            painter: _HeaderPainter(
-                              geometry: geometry,
-                              horizontalScale: horizontalScale,
-                              now: _now,
-                            ),
+              child: Stack(
+                children: [
+                  ScrollConfiguration(
+                    behavior: scrollBehavior,
+                    child: SingleChildScrollView(
+                      key: _headerScrollKey,
+                      controller: _headerScrollController,
+                      scrollDirection: Axis.horizontal,
+                      physics: scrollPhysics,
+                      child: SizedBox(
+                        width: timelineWidth,
+                        height: _headerHeight,
+                        child: CustomPaint(
+                          painter: _HeaderPainter(
+                            geometry: geometry,
+                            horizontalScale: horizontalScale,
+                            now: _now,
                           ),
                         ),
                       ),
                     ),
-                    Positioned.fill(
-                      child: _StickyPrimaryHeaderRow(
-                        geometry: geometry,
-                        horizontalScale: horizontalScale,
-                        scrollController: _headerScrollController,
-                        viewportWidth: timelineViewportWidth,
-                      ),
+                  ),
+                  Positioned.fill(
+                    child: _StickyPrimaryHeaderRow(
+                      geometry: geometry,
+                      horizontalScale: horizontalScale,
+                      scrollController: _headerScrollController,
+                      viewportWidth: timelineViewportWidth,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final effectiveRowHeight = _rowHeight;
+                  final activeLaneCount = math.max(
+                    laneCount,
+                    (_activeTaskDropCandidate?.lane ?? -1) + 1,
+                  );
                   final availableContentHeight = math.max(
                     constraints.maxHeight - 32,
                     _rowHeight + 32,
                   );
                   final totalRowsHeight =
-                      math.max(
-                            laneCount,
-                            (_activeTaskDropCandidate?.lane ?? -1) + 1,
-                          ) *
-                          effectiveRowHeight +
-                      math.max(
-                            0,
-                            math.max(
-                                  laneCount,
-                                  (_activeTaskDropCandidate?.lane ?? -1) + 1,
-                                ) -
-                                1,
-                          ) *
+                      activeLaneCount * effectiveRowHeight +
+                      math.max(0, activeLaneCount - 1) *
                           _rowGap;
+                  final hasVerticalOverflow =
+                      totalRowsHeight > availableContentHeight;
+                  final verticalScrollPhysics = _timelineScrollPhysics(
+                    scrollEnabled:
+                        _activeTaskDrag == null && hasVerticalOverflow,
+                  );
                   final contentHeight =
                       math.max(availableContentHeight, totalRowsHeight) + 32;
                   const topInset = 16.0;
 
                   return Container(
-                    margin: const EdgeInsets.fromLTRB(
-                      horizontalInset,
-                      0,
-                      horizontalInset,
-                      16,
-                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.panel,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppTheme.border),
+                      border: const Border(
+                        top: BorderSide(color: AppTheme.border),
+                        left: BorderSide(color: AppTheme.border),
+                        right: BorderSide(color: AppTheme.border),
+                      ),
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: ScrollConfiguration(
-                        behavior: scrollBehavior,
-                        child: Scrollbar(
+                    child: ScrollConfiguration(
+                      behavior: scrollBehavior,
+                      child: Scrollbar(
+                        controller: _bodyHorizontalController,
+                        notificationPredicate: (notification) =>
+                            notification.metrics.axis == Axis.horizontal,
+                        thumbVisibility: _initialViewportApplied,
+                        child: SingleChildScrollView(
+                          key: _bodyHorizontalScrollKey,
                           controller: _bodyHorizontalController,
-                          notificationPredicate: (notification) =>
-                              notification.metrics.axis == Axis.horizontal,
-                          thumbVisibility: _initialViewportApplied,
-                          child: SingleChildScrollView(
-                            key: _bodyHorizontalScrollKey,
-                            controller: _bodyHorizontalController,
-                            scrollDirection: Axis.horizontal,
-                            physics: scrollPhysics,
-                            child: SizedBox(
-                              width: timelineWidth,
-                              child: Scrollbar(
+                          scrollDirection: Axis.horizontal,
+                          physics: scrollPhysics,
+                          child: SizedBox(
+                            width: timelineWidth,
+                            child: Scrollbar(
+                              controller: _bodyVerticalController,
+                              scrollbarOrientation:
+                                  ScrollbarOrientation.right,
+                              thumbVisibility: _initialViewportApplied,
+                              child: SingleChildScrollView(
+                                key: _bodyVerticalScrollKey,
                                 controller: _bodyVerticalController,
-                                scrollbarOrientation:
-                                    ScrollbarOrientation.right,
-                                thumbVisibility: _initialViewportApplied,
-                                child: SingleChildScrollView(
-                                  key: _bodyVerticalScrollKey,
-                                  controller: _bodyVerticalController,
-                                  physics: scrollPhysics,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    0,
-                                    16,
-                                    0,
-                                    24,
-                                  ),
-                                  child: SizedBox(
-                                    width: timelineWidth,
-                                    height: contentHeight,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTapUp: (details) {
-                                        _createTask(
-                                          context,
-                                          geometry: geometry,
-                                          tapDx: details.localPosition.dx,
-                                          tapDy: details.localPosition.dy,
-                                          repository: repository,
-                                          horizontalScale: horizontalScale,
-                                          topInset: topInset,
-                                          rowHeight: effectiveRowHeight,
-                                          rowGap: _rowGap,
-                                        );
-                                      },
-                                      child: Stack(
-                                        children: [
+                                physics: verticalScrollPhysics,
+                                padding: const EdgeInsets.fromLTRB(
+                                  0,
+                                  16,
+                                  0,
+                                  24,
+                                ),
+                                child: SizedBox(
+                                  width: timelineWidth,
+                                  height: contentHeight,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTapUp: (details) {
+                                      _createTask(
+                                        context,
+                                        geometry: geometry,
+                                        tapDx: details.localPosition.dx,
+                                        tapDy: details.localPosition.dy,
+                                        repository: repository,
+                                        horizontalScale: horizontalScale,
+                                        topInset: topInset,
+                                        rowHeight: effectiveRowHeight,
+                                        rowGap: _rowGap,
+                                      );
+                                    },
+                                    child: Stack(
+                                      children: [
                                           Positioned.fill(
                                             child: CustomPaint(
                                               painter: _TimelineGridPainter(
                                                 geometry: geometry,
-                                                laneCount: math.max(
-                                                  laneCount,
-                                                  (_activeTaskDropCandidate
-                                                              ?.lane ??
-                                                          -1) +
-                                                      1,
-                                                ),
+                                                laneCount: activeLaneCount,
                                                 topInset: topInset,
                                                 rowHeight: effectiveRowHeight,
                                                 rowGap: _rowGap,
@@ -851,7 +826,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             ),
                           ),
                         ),
-                      ),
                     ),
                   );
                 },
