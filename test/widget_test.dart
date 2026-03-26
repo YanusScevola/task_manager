@@ -258,7 +258,7 @@ void main() {
       scrollOffset: 0,
       viewportWidth: 500,
     );
-    expect(initialLayouts.first.label, 'January 1996');
+    expect(initialLayouts.first.label, 'January 1994');
     expect(initialLayouts.first.left, 0);
 
     final withinJanuaryLayouts = stickyPrimaryHeaderLayouts(
@@ -267,10 +267,10 @@ void main() {
       scrollOffset: 150,
       viewportWidth: 500,
     );
-    expect(withinJanuaryLayouts.first.label, 'January 1996');
+    expect(withinJanuaryLayouts.first.label, 'January 1994');
     expect(withinJanuaryLayouts.first.left, 0);
     expect(withinJanuaryLayouts.first.width, closeTo(229.44, 0.5));
-    expect(withinJanuaryLayouts[1].label, 'February 1996');
+    expect(withinJanuaryLayouts[1].label, 'February 1994');
     expect(withinJanuaryLayouts[1].left, closeTo(229.44, 0.5));
 
     final withinFebruaryLayouts = stickyPrimaryHeaderLayouts(
@@ -279,9 +279,9 @@ void main() {
       scrollOffset: 400,
       viewportWidth: 500,
     );
-    expect(withinFebruaryLayouts.first.label, 'February 1996');
+    expect(withinFebruaryLayouts.first.label, 'February 1994');
     expect(withinFebruaryLayouts.first.left, 0);
-    expect(withinFebruaryLayouts.first.width, closeTo(334.56, 0.5));
+    expect(withinFebruaryLayouts.first.width, closeTo(322.16, 0.5));
   });
 
   test('controller shifts anchor by buffered pages for repagination', () async {
@@ -304,19 +304,19 @@ void main() {
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-    expect(controller.state.pages, hasLength(13));
+    expect(controller.state.pages, hasLength(17));
 
     controller.shiftAnchorByPages(1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 26));
-    expect(controller.state.pages, hasLength(13));
+    expect(controller.state.pages, hasLength(17));
 
     controller.shiftAnchorByPages(-1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-    expect(controller.state.pages, hasLength(13));
+    expect(controller.state.pages, hasLength(17));
 
     controller.shiftAnchorByPages(-1);
     expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-    expect(controller.state.pages, hasLength(13));
+    expect(controller.state.pages, hasLength(17));
 
     await controller.syncVisibleRange();
     expect(repository.lastSyncStart, DateTime(2026, 3, 23));
@@ -342,21 +342,21 @@ void main() {
       );
       expect(rightEdgeUpdate.pagesChanged, isTrue);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-      expect(controller.state.pages, hasLength(13));
+      expect(controller.state.pages, hasLength(17));
 
       final returnUpdate = controller.ensurePageForDate(
         DateTime(2026, 3, 24, 12),
       );
       expect(returnUpdate.pagesChanged, isFalse);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-      expect(controller.state.pages, hasLength(13));
+      expect(controller.state.pages, hasLength(17));
 
       final leftEdgeUpdate = controller.ensurePageForDate(
         DateTime(2026, 3, 23, 12),
       );
       expect(leftEdgeUpdate.pagesChanged, isTrue);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 23));
-      expect(controller.state.pages, hasLength(17));
+      expect(controller.state.pages, hasLength(21));
     },
   );
 }

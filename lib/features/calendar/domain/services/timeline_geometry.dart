@@ -5,7 +5,7 @@ import 'package:task_manager_app/core/utils/date_time_extensions.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 
 const timelineDefaultBufferedPageCount = 1;
-const timelineInteractiveBufferedPageCount = 4;
+const timelineInteractiveBufferedPageCount = 6;
 
 class HeaderSegment {
   const HeaderSegment({
