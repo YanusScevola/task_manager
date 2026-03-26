@@ -105,15 +105,18 @@ void main() {
     );
   });
 
-  test('resize snap step for month is smaller than week', () {
-    expect(resizeSnapStepForMode(CalendarViewMode.week), const Duration(hours: 1));
+  test('resize snap step matches month and year contracts', () {
+    expect(
+      resizeSnapStepForMode(CalendarViewMode.week),
+      const Duration(hours: 1),
+    );
     expect(
       resizeSnapStepForMode(CalendarViewMode.month),
-      lessThan(resizeSnapStepForMode(CalendarViewMode.week)),
+      const Duration(hours: 4),
     );
     expect(
       resizeSnapStepForMode(CalendarViewMode.year),
-      lessThan(resizeSnapStepForMode(CalendarViewMode.month)),
+      const Duration(days: 1),
     );
   });
 

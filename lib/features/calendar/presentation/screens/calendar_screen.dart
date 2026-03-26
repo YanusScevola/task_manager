@@ -1227,26 +1227,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final delta = geometry.deltaForPixels(
       dx / horizontalScale / resizeDragSensitivityForMode(geometry.mode),
     );
-    final resizeStep = resizeSnapStepForMode(geometry.mode);
     DateTime nextStart = occurrence.start;
     DateTime nextEnd = occurrence.end;
     if (resizeStart) {
-      nextStart = _snapToResizeStep(
+      nextStart = _snapResizeDateTime(
         geometry: geometry,
         dateTime: occurrence.start.add(delta),
-        step: resizeStep,
       );
       if (!nextStart.isBefore(nextEnd)) {
-        nextStart = nextEnd.subtract(resizeStep);
+        nextStart = _minimumResizeStart(nextEnd, geometry.mode);
       }
     } else {
-      nextEnd = _snapToResizeStep(
+      nextEnd = _snapResizeDateTime(
         geometry: geometry,
         dateTime: occurrence.end.add(delta),
-        step: resizeStep,
       );
       if (!nextEnd.isAfter(nextStart)) {
-        nextEnd = nextStart.add(resizeStep);
+        nextEnd = _minimumResizeEnd(nextStart, geometry.mode);
       }
     }
     await repository.saveTask(
@@ -1626,20 +1623,28 @@ Duration resizeSnapStepForMode(CalendarViewMode mode) {
     case CalendarViewMode.week:
       return const Duration(hours: 1);
     case CalendarViewMode.month:
-      return const Duration(minutes: 30);
+      return const Duration(hours: 4);
     case CalendarViewMode.year:
-      return const Duration(minutes: 15);
+      return const Duration(days: 1);
   }
 }
 
-DateTime _snapToResizeStep({
+DateTime _snapResizeDateTime({
   required TimelineGeometry geometry,
   required DateTime dateTime,
-  required Duration step,
 }) {
+  final step = resizeSnapStepForMode(geometry.mode);
   final minutes = dateTime.difference(geometry.start).inMinutes;
   final snappedMinutes = (minutes / step.inMinutes).round() * step.inMinutes;
   return geometry.start.add(Duration(minutes: snappedMinutes));
+}
+
+DateTime _minimumResizeStart(DateTime nextEnd, CalendarViewMode mode) {
+  return nextEnd.subtract(resizeSnapStepForMode(mode));
+}
+
+DateTime _minimumResizeEnd(DateTime nextStart, CalendarViewMode mode) {
+  return nextStart.add(resizeSnapStepForMode(mode));
 }
 
 class _HeaderPainter extends CustomPainter {

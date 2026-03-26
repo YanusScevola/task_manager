@@ -91,17 +91,14 @@ class TimelineGeometry {
     switch (mode) {
       case CalendarViewMode.month:
         final minutes = dateTime.difference(start).inMinutes;
-        const stepMinutes = 60;
+        const stepMinutes = 240;
         final snappedMinutes = (minutes / stepMinutes).round() * stepMinutes;
         return start.add(Duration(minutes: snappedMinutes));
       case CalendarViewMode.year:
-        final currentMonthStart = DateTime(dateTime.year, dateTime.month);
-        final nextMonthStart = DateTime(dateTime.year, dateTime.month + 1);
-        final distanceToCurrent = dateTime.difference(currentMonthStart).abs();
-        final distanceToNext = nextMonthStart.difference(dateTime).abs();
-        return distanceToCurrent <= distanceToNext
-            ? currentMonthStart
-            : nextMonthStart;
+        final minutes = dateTime.difference(start).inMinutes;
+        const stepMinutes = 1440;
+        final snappedMinutes = (minutes / stepMinutes).round() * stepMinutes;
+        return start.add(Duration(minutes: snappedMinutes));
       case CalendarViewMode.hours:
       case CalendarViewMode.day:
       case CalendarViewMode.week:

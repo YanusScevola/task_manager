@@ -158,35 +158,35 @@ void main() {
       );
     });
 
-    test('month mode snaps movement to one hour', () {
+    test('month mode snaps movement to four hours', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.month,
         DateTime(2026, 3, 17),
       );
 
       expect(
-        geometry.snap(DateTime(2026, 3, 17, 10, 29)),
-        DateTime(2026, 3, 17, 10),
+        geometry.snap(DateTime(2026, 3, 17, 9, 59)),
+        DateTime(2026, 3, 17, 8),
       );
       expect(
-        geometry.snap(DateTime(2026, 3, 17, 10, 31)),
-        DateTime(2026, 3, 17, 11),
+        geometry.snap(DateTime(2026, 3, 17, 10, 1)),
+        DateTime(2026, 3, 17, 12),
       );
     });
 
-    test('year mode snaps movement to nearest month boundary', () {
+    test('year mode snaps movement to one day', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.year,
         DateTime(2026, 3, 17),
       );
 
       expect(
-        geometry.snap(DateTime(2026, 3, 10)),
-        DateTime(2026, 3, 1),
+        geometry.snap(DateTime(2026, 3, 10, 11, 59)),
+        DateTime(2026, 3, 10),
       );
       expect(
-        geometry.snap(DateTime(2026, 3, 20)),
-        DateTime(2026, 4, 1),
+        geometry.snap(DateTime(2026, 3, 10, 12, 1)),
+        DateTime(2026, 3, 11),
       );
     });
   });
