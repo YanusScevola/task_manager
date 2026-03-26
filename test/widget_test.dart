@@ -91,17 +91,17 @@ void main() {
     expect(candidate.end, start.add(const Duration(hours: 3)));
   });
 
-  test('resize sensitivity decreases for month and year only', () {
+  test('resize sensitivity matches week for month and year', () {
     expect(resizeDragSensitivityForMode(CalendarViewMode.hours), 1);
     expect(resizeDragSensitivityForMode(CalendarViewMode.day), 1);
     expect(resizeDragSensitivityForMode(CalendarViewMode.week), 1);
     expect(
       resizeDragSensitivityForMode(CalendarViewMode.month),
-      greaterThan(resizeDragSensitivityForMode(CalendarViewMode.week)),
+      resizeDragSensitivityForMode(CalendarViewMode.week),
     );
     expect(
       resizeDragSensitivityForMode(CalendarViewMode.year),
-      greaterThan(resizeDragSensitivityForMode(CalendarViewMode.month)),
+      resizeDragSensitivityForMode(CalendarViewMode.week),
     );
   });
 
@@ -112,7 +112,7 @@ void main() {
     );
     expect(
       resizeSnapStepForMode(CalendarViewMode.month),
-      const Duration(hours: 4),
+      const Duration(hours: 2),
     );
     expect(
       resizeSnapStepForMode(CalendarViewMode.year),

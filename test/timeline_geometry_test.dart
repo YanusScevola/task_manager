@@ -158,19 +158,19 @@ void main() {
       );
     });
 
-    test('month mode snaps movement to four hours', () {
+    test('month mode snaps movement to two hours', () {
       final geometry = TimelineGeometry.fromAnchor(
         CalendarViewMode.month,
         DateTime(2026, 3, 17),
       );
 
       expect(
-        geometry.snap(DateTime(2026, 3, 17, 9, 59)),
+        geometry.snap(DateTime(2026, 3, 17, 8, 59)),
         DateTime(2026, 3, 17, 8),
       );
       expect(
-        geometry.snap(DateTime(2026, 3, 17, 10, 1)),
-        DateTime(2026, 3, 17, 12),
+        geometry.snap(DateTime(2026, 3, 17, 9, 1)),
+        DateTime(2026, 3, 17, 10),
       );
     });
 

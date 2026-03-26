@@ -91,7 +91,7 @@ class TimelineGeometry {
     switch (mode) {
       case CalendarViewMode.month:
         final minutes = dateTime.difference(start).inMinutes;
-        const stepMinutes = 240;
+        const stepMinutes = 120;
         final snappedMinutes = (minutes / stepMinutes).round() * stepMinutes;
         return start.add(Duration(minutes: snappedMinutes));
       case CalendarViewMode.year:

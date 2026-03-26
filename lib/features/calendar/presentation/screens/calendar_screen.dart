@@ -1605,11 +1605,9 @@ double resizeDragSensitivityForMode(CalendarViewMode mode) {
     case CalendarViewMode.hours:
     case CalendarViewMode.day:
     case CalendarViewMode.week:
-      return 1;
     case CalendarViewMode.month:
-      return 1.35;
     case CalendarViewMode.year:
-      return 1.7;
+      return 1;
   }
 }
 
@@ -1623,7 +1621,7 @@ Duration resizeSnapStepForMode(CalendarViewMode mode) {
     case CalendarViewMode.week:
       return const Duration(hours: 1);
     case CalendarViewMode.month:
-      return const Duration(hours: 4);
+      return const Duration(hours: 2);
     case CalendarViewMode.year:
       return const Duration(days: 1);
   }
