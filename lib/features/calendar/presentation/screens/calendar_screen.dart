@@ -17,8 +17,8 @@ import 'package:task_manager_app/features/calendar/presentation/widgets/sync_sou
 import 'package:task_manager_app/features/calendar/presentation/widgets/task_editor_dialog.dart';
 
 const _headerPrimaryRowHeight = 32.0;
+const _headerSecondaryRowHeight = 46.0;
 const _headerPrimaryLabelLeftPadding = 8.0;
-const _headerPrimaryLabelTopPadding = 10.0;
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -453,7 +453,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 color: AppTheme.panel,
-                border: Border.all(color: AppTheme.border),
+                border: const Border(
+                  top: BorderSide(color: AppTheme.border),
+                  bottom: BorderSide(color: AppTheme.border),
+                ),
               ),
               child: Stack(
                 children: [
@@ -502,8 +505,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   );
                   final totalRowsHeight =
                       activeLaneCount * effectiveRowHeight +
-                      math.max(0, activeLaneCount - 1) *
-                          _rowGap;
+                      math.max(0, activeLaneCount - 1) * _rowGap;
                   final hasVerticalOverflow =
                       totalRowsHeight > availableContentHeight;
                   final verticalScrollPhysics = _timelineScrollPhysics(
@@ -519,8 +521,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       color: AppTheme.panel,
                       border: const Border(
                         top: BorderSide(color: AppTheme.border),
-                        left: BorderSide(color: AppTheme.border),
-                        right: BorderSide(color: AppTheme.border),
+                        bottom: BorderSide(color: AppTheme.border),
                       ),
                     ),
                     child: ScrollConfiguration(
@@ -539,19 +540,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             width: timelineWidth,
                             child: Scrollbar(
                               controller: _bodyVerticalController,
-                              scrollbarOrientation:
-                                  ScrollbarOrientation.right,
+                              scrollbarOrientation: ScrollbarOrientation.right,
                               thumbVisibility: _initialViewportApplied,
                               child: SingleChildScrollView(
                                 key: _bodyVerticalScrollKey,
                                 controller: _bodyVerticalController,
                                 physics: verticalScrollPhysics,
-                                padding: const EdgeInsets.fromLTRB(
-                                  0,
-                                  0,
-                                  0,
-                                  24,
-                                ),
+                                padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
                                 child: SizedBox(
                                   width: timelineWidth,
                                   height: contentHeight,
@@ -572,254 +567,250 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     },
                                     child: Stack(
                                       children: [
-                                          Positioned.fill(
-                                            child: CustomPaint(
-                                              painter: _TimelineGridPainter(
-                                                geometry: geometry,
-                                                laneCount: activeLaneCount,
-                                                topInset: topInset,
-                                                rowHeight: effectiveRowHeight,
-                                                rowGap: _rowGap,
-                                                horizontalScale:
-                                                    horizontalScale,
+                                        Positioned.fill(
+                                          child: CustomPaint(
+                                            painter: _TimelineGridPainter(
+                                              geometry: geometry,
+                                              laneCount: activeLaneCount,
+                                              topInset: topInset,
+                                              rowHeight: effectiveRowHeight,
+                                              rowGap: _rowGap,
+                                              horizontalScale: horizontalScale,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_activeTaskDropCandidate
+                                            case final candidate?)
+                                          Positioned(
+                                            left: candidate.left,
+                                            top: candidate.top,
+                                            width: candidate.width,
+                                            height: effectiveRowHeight,
+                                            child: IgnorePointer(
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: candidate.isValid
+                                                      ? AppTheme.accentBlue
+                                                            .withValues(
+                                                              alpha: 0.12,
+                                                            )
+                                                      : AppTheme.accentRed
+                                                            .withValues(
+                                                              alpha: 0.10,
+                                                            ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(18),
+                                                  border: Border.all(
+                                                    color: candidate.isValid
+                                                        ? AppTheme.accentBlue
+                                                        : AppTheme.accentRed,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                          if (_activeTaskDropCandidate
-                                              case final candidate?)
-                                            Positioned(
-                                              left: candidate.left,
-                                              top: candidate.top,
-                                              width: candidate.width,
-                                              height: effectiveRowHeight,
-                                              child: IgnorePointer(
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: candidate.isValid
-                                                        ? AppTheme.accentBlue
-                                                              .withValues(
-                                                                alpha: 0.12,
-                                                              )
-                                                        : AppTheme.accentRed
-                                                              .withValues(
-                                                                alpha: 0.10,
-                                                              ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          18,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: candidate.isValid
-                                                          ? AppTheme.accentBlue
-                                                          : AppTheme.accentRed,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
+                                        ...visiblePositioned.map((item) {
+                                          final left =
+                                              item.left * horizontalScale;
+                                          return Positioned(
+                                            left: left,
+                                            top:
+                                                topInset +
+                                                item.lane *
+                                                    (effectiveRowHeight +
+                                                        _rowGap),
+                                            width: math.min(
+                                              item.width * horizontalScale,
+                                              timelineWidth - left,
                                             ),
-                                          ...visiblePositioned.map((item) {
-                                            final left =
-                                                item.left * horizontalScale;
-                                            return Positioned(
-                                              left: left,
-                                              top:
-                                                  topInset +
-                                                  item.lane *
-                                                      (effectiveRowHeight +
-                                                          _rowGap),
-                                              width: math.min(
-                                                item.width * horizontalScale,
-                                                timelineWidth - left,
-                                              ),
-                                              height: effectiveRowHeight,
-                                              child: _TimelineTaskCard(
+                                            height: effectiveRowHeight,
+                                            child: _TimelineTaskCard(
+                                              occurrence: item.occurrence,
+                                              isDragging:
+                                                  _activeTaskDrag
+                                                      ?.occurrence
+                                                      .instanceId ==
+                                                  item.occurrence.instanceId,
+                                              onTap: () => _editTask(
+                                                context,
                                                 occurrence: item.occurrence,
-                                                isDragging:
-                                                    _activeTaskDrag
-                                                        ?.occurrence
-                                                        .instanceId ==
-                                                    item.occurrence.instanceId,
-                                                onTap: () => _editTask(
-                                                  context,
-                                                  occurrence: item.occurrence,
-                                                  repository: repository,
+                                                repository: repository,
+                                              ),
+                                              onDelete: () =>
+                                                  repository.deleteTask(
+                                                    item.occurrence.task,
+                                                  ),
+                                              onMoveStart: () => _startOccurrenceDrag(
+                                                item,
+                                                left: left,
+                                                top:
+                                                    topInset +
+                                                    item.lane *
+                                                        (effectiveRowHeight +
+                                                            _rowGap),
+                                                width: math.min(
+                                                  item.width * horizontalScale,
+                                                  timelineWidth - left,
                                                 ),
-                                                onDelete: () =>
-                                                    repository.deleteTask(
-                                                      item.occurrence.task,
-                                                    ),
-                                                onMoveStart: () => _startOccurrenceDrag(
-                                                  item,
-                                                  left: left,
-                                                  top:
-                                                      topInset +
-                                                      item.lane *
-                                                          (effectiveRowHeight +
-                                                              _rowGap),
-                                                  width: math.min(
-                                                    item.width *
+                                                height: effectiveRowHeight,
+                                                geometry: geometry,
+                                                horizontalScale:
+                                                    horizontalScale,
+                                                timelineWidth: timelineWidth,
+                                                topInset: topInset,
+                                                rowHeight: effectiveRowHeight,
+                                                rowGap: _rowGap,
+                                                positionedOccurrences:
+                                                    visiblePositioned
+                                                        .where(
+                                                          (candidate) =>
+                                                              candidate
+                                                                  .occurrence
+                                                                  .instanceId !=
+                                                              item
+                                                                  .occurrence
+                                                                  .instanceId,
+                                                        )
+                                                        .toList(),
+                                              ),
+                                              onMoveUpdate: (delta) =>
+                                                  _updateOccurrenceDrag(
+                                                    delta,
+                                                    geometry: geometry,
+                                                    horizontalScale:
                                                         horizontalScale,
-                                                    timelineWidth - left,
+                                                    timelineWidth:
+                                                        timelineWidth,
+                                                    topInset: topInset,
+                                                    rowHeight:
+                                                        effectiveRowHeight,
+                                                    rowGap: _rowGap,
+                                                    positionedOccurrences:
+                                                        visiblePositioned
+                                                            .where(
+                                                              (candidate) =>
+                                                                  candidate
+                                                                      .occurrence
+                                                                      .instanceId !=
+                                                                  item
+                                                                      .occurrence
+                                                                      .instanceId,
+                                                            )
+                                                            .toList(),
                                                   ),
-                                                  height: effectiveRowHeight,
-                                                  geometry: geometry,
-                                                  horizontalScale:
-                                                      horizontalScale,
-                                                  timelineWidth: timelineWidth,
-                                                  topInset: topInset,
-                                                  rowHeight: effectiveRowHeight,
-                                                  rowGap: _rowGap,
-                                                  positionedOccurrences:
-                                                      visiblePositioned
-                                                          .where(
-                                                            (candidate) =>
-                                                                candidate
-                                                                    .occurrence
-                                                                    .instanceId !=
-                                                                item
-                                                                    .occurrence
-                                                                    .instanceId,
-                                                          )
-                                                          .toList(),
-                                                ),
-                                                onMoveUpdate: (delta) =>
-                                                    _updateOccurrenceDrag(
-                                                      delta,
-                                                      geometry: geometry,
-                                                      horizontalScale:
-                                                          horizontalScale,
-                                                      timelineWidth:
-                                                          timelineWidth,
-                                                      topInset: topInset,
-                                                      rowHeight:
-                                                          effectiveRowHeight,
-                                                      rowGap: _rowGap,
-                                                      positionedOccurrences: visiblePositioned
-                                                          .where(
-                                                            (candidate) =>
-                                                                candidate
-                                                                    .occurrence
-                                                                    .instanceId !=
-                                                                item
-                                                                    .occurrence
-                                                                    .instanceId,
-                                                          )
-                                                          .toList(),
-                                                    ),
-                                                onMoveEnd: () =>
-                                                    _finishOccurrenceDrag(
-                                                      repository,
-                                                    ),
-                                                onMoveCancel:
-                                                    _cancelOccurrenceDrag,
-                                                onResizeBegin: () {
-                                                  _cancelOccurrenceDrag();
-                                                  _activeResizeOccurrence =
-                                                      item.occurrence;
-                                                },
-                                                onResizeStart: (dx) =>
-                                                    _resizeOccurrence(
-                                                      _activeResizeOccurrence ??
-                                                          item.occurrence,
-                                                      geometry,
-                                                      dx,
-                                                      repository,
-                                                      resizeStart: true,
-                                                      horizontalScale:
-                                                          horizontalScale,
-                                                    ),
-                                                onResizeEnd: (dx) =>
-                                                    _resizeOccurrence(
-                                                      _activeResizeOccurrence ??
-                                                          item.occurrence,
-                                                      geometry,
-                                                      dx,
-                                                      repository,
-                                                      resizeStart: false,
-                                                      horizontalScale:
-                                                          horizontalScale,
-                                                    ),
-                                              ),
-                                            );
-                                          }),
-                                          if (_activeTaskDrag case final drag?)
-                                            Positioned(
-                                              left: drag.previewLeft,
-                                              top: drag.previewTop,
-                                              width: drag.width,
-                                              height: drag.height,
-                                              child: IgnorePointer(
-                                                child: Opacity(
-                                                  opacity:
-                                                      _activeTaskDropCandidate
-                                                              ?.isValid ??
-                                                          false
-                                                      ? 0.94
-                                                      : 0.62,
-                                                  child: _TimelineTaskCard(
-                                                    occurrence: drag.occurrence,
-                                                    isPreview: true,
-                                                    onTap: () {},
-                                                    onDelete: () {},
-                                                    onMoveStart: () {},
-                                                    onMoveUpdate: (_) {},
-                                                    onMoveEnd: () {},
-                                                    onMoveCancel: () {},
-                                                    onResizeBegin: () {},
-                                                    onResizeStart: (_) {},
-                                                    onResizeEnd: (_) {},
+                                              onMoveEnd: () =>
+                                                  _finishOccurrenceDrag(
+                                                    repository,
                                                   ),
+                                              onMoveCancel:
+                                                  _cancelOccurrenceDrag,
+                                              onResizeBegin: () {
+                                                _cancelOccurrenceDrag();
+                                                _activeResizeOccurrence =
+                                                    item.occurrence;
+                                              },
+                                              onResizeStart: (dx) =>
+                                                  _resizeOccurrence(
+                                                    _activeResizeOccurrence ??
+                                                        item.occurrence,
+                                                    geometry,
+                                                    dx,
+                                                    repository,
+                                                    resizeStart: true,
+                                                    horizontalScale:
+                                                        horizontalScale,
+                                                  ),
+                                              onResizeEnd: (dx) =>
+                                                  _resizeOccurrence(
+                                                    _activeResizeOccurrence ??
+                                                        item.occurrence,
+                                                    geometry,
+                                                    dx,
+                                                    repository,
+                                                    resizeStart: false,
+                                                    horizontalScale:
+                                                        horizontalScale,
+                                                  ),
+                                            ),
+                                          );
+                                        }),
+                                        if (_activeTaskDrag case final drag?)
+                                          Positioned(
+                                            left: drag.previewLeft,
+                                            top: drag.previewTop,
+                                            width: drag.width,
+                                            height: drag.height,
+                                            child: IgnorePointer(
+                                              child: Opacity(
+                                                opacity:
+                                                    _activeTaskDropCandidate
+                                                            ?.isValid ??
+                                                        false
+                                                    ? 0.94
+                                                    : 0.62,
+                                                child: _TimelineTaskCard(
+                                                  occurrence: drag.occurrence,
+                                                  isPreview: true,
+                                                  onTap: () {},
+                                                  onDelete: () {},
+                                                  onMoveStart: () {},
+                                                  onMoveUpdate: (_) {},
+                                                  onMoveEnd: () {},
+                                                  onMoveCancel: () {},
+                                                  onResizeBegin: () {},
+                                                  onResizeStart: (_) {},
+                                                  onResizeEnd: (_) {},
                                                 ),
                                               ),
                                             ),
-                                          if (_now.isAfter(geometry.start) &&
-                                              _now.isBefore(geometry.end))
-                                            Positioned(
-                                              left:
-                                                  geometry.positionOf(_now) *
-                                                      horizontalScale -
-                                                  28,
-                                              top: 0,
-                                              bottom: 0,
-                                              width: 56,
-                                              child: IgnorePointer(
-                                                child: Column(
-                                                  children: [
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            top: 3,
-                                                            bottom: 3,
-                                                          ),
-                                                      child: Text(
-                                                        '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}:${_now.second.toString().padLeft(2, '0')}',
-                                                        textAlign:
-                                                            TextAlign.center,
-                                                        style: const TextStyle(
-                                                          fontSize: 10,
-                                                          color: AppTheme
-                                                              .accentRed,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          height: 1,
+                                          ),
+                                        if (_now.isAfter(geometry.start) &&
+                                            _now.isBefore(geometry.end))
+                                          Positioned(
+                                            left:
+                                                geometry.positionOf(_now) *
+                                                    horizontalScale -
+                                                28,
+                                            top: 0,
+                                            bottom: 0,
+                                            width: 56,
+                                            child: IgnorePointer(
+                                              child: Column(
+                                                children: [
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 3,
+                                                          bottom: 3,
                                                         ),
+                                                    child: Text(
+                                                      '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}:${_now.second.toString().padLeft(2, '0')}',
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: const TextStyle(
+                                                        fontSize: 10,
+                                                        color:
+                                                            AppTheme.accentRed,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        height: 1,
                                                       ),
                                                     ),
-                                                    Expanded(
-                                                      child: Center(
-                                                        child: Container(
-                                                          width: 1,
-                                                          color: AppTheme
-                                                              .accentRed,
-                                                        ),
+                                                  ),
+                                                  Expanded(
+                                                    child: Center(
+                                                      child: Container(
+                                                        width: 1,
+                                                        color:
+                                                            AppTheme.accentRed,
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                        ],
-                                      ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -827,6 +818,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             ),
                           ),
                         ),
+                      ),
                     ),
                   );
                 },
@@ -1670,7 +1662,10 @@ class _HeaderPainter extends CustomPainter {
         style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
       );
       secondaryText.layout(maxWidth: 72);
-      secondaryText.paint(canvas, Offset(dx + 6, 44));
+      final secondaryTextTop =
+          _headerPrimaryRowHeight +
+          ((_headerSecondaryRowHeight - secondaryText.height) / 2);
+      secondaryText.paint(canvas, Offset(dx + 6, secondaryTextTop));
     }
 
     canvas.drawLine(
@@ -1750,16 +1745,11 @@ class _StickyPrimaryHeaderRow extends StatelessWidget {
                   width: layout.width,
                   height: _headerPrimaryRowHeight,
                   child: ClipRect(
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: AppTheme.border),
-                        ),
-                      ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
                       child: Padding(
                         padding: const EdgeInsets.only(
                           left: _headerPrimaryLabelLeftPadding,
-                          top: _headerPrimaryLabelTopPadding,
                         ),
                         child: Text(
                           layout.label,
