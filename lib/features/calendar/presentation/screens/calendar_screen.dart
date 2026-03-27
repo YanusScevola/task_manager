@@ -1380,6 +1380,37 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                         ),
                                       );
                                     }),
+                                    if (_activeTaskDrag case final drag?)
+                                      Positioned(
+                                        left: drag.previewLeft,
+                                        top: drag.previewTop,
+                                        width: drag.width,
+                                        height: drag.height,
+                                        child: IgnorePointer(
+                                          child: Opacity(
+                                            opacity:
+                                                _activeTaskDropCandidate
+                                                        ?.isValid ??
+                                                    false
+                                                ? 0.94
+                                                : 0.62,
+                                            child: TimelineTaskCard(
+                                              occurrence: drag.occurrence,
+                                              axis: Axis.vertical,
+                                              isPreview: true,
+                                              onTap: () {},
+                                              onDelete: () {},
+                                              onMoveStart: () {},
+                                              onMoveUpdate: (_) {},
+                                              onMoveEnd: () {},
+                                              onMoveCancel: () {},
+                                              onResizeBegin: () {},
+                                              onResizeStart: (_) {},
+                                              onResizeEnd: (_) {},
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     if (_now.isAfter(geometry.start) &&
                                         _now.isBefore(geometry.end))
                                       Positioned(
