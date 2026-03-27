@@ -105,7 +105,9 @@ class _TimelineTaskCardState extends State<TimelineTaskCard> {
                         child: ClipRect(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisAlignment: widget.axis == Axis.vertical
+                                ? MainAxisAlignment.start
+                                : MainAxisAlignment.center,
                             children: [
                               Text(
                                 widget.occurrence.task.title,
@@ -118,19 +120,36 @@ class _TimelineTaskCardState extends State<TimelineTaskCard> {
                                 ),
                               ),
                               if (widget.occurrence.task.description.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    widget.occurrence.task.description,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.textSecondary,
-                                      height: 1.2,
+                                if (widget.axis == Axis.vertical)
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        widget.occurrence.task.description,
+                                        maxLines: null,
+                                        overflow: TextOverflow.fade,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      widget.occurrence.task.description,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppTheme.textSecondary,
+                                        height: 1.2,
+                                      ),
                                     ),
                                   ),
-                                ),
                             ],
                           ),
                         ),
