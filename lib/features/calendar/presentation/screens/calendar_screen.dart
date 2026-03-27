@@ -463,22 +463,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ? Column(
                   children: [
                     _CalendarTopBar(
-                      geometry: geometry,
                       selectedMode: selectedMode,
                       zoomLevel: zoomLevel,
                       syncInProgress: syncInProgress,
-                      onPrevious: () {
-                        ref
-                            .read(calendarControllerProvider.notifier)
-                            .goBackward();
-                        _alignToCurrentPageStart();
-                      },
-                      onNext: () {
-                        ref
-                            .read(calendarControllerProvider.notifier)
-                            .goForward();
-                        _alignToCurrentPageStart();
-                      },
                       onToday: () {
                         ref
                             .read(calendarControllerProvider.notifier)
@@ -1710,181 +1697,128 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
 class _CalendarTopBar extends StatelessWidget {
   const _CalendarTopBar({
-    required this.geometry,
     required this.selectedMode,
     required this.zoomLevel,
     required this.syncInProgress,
-    required this.onPrevious,
-    required this.onNext,
     required this.onToday,
     required this.onZoomChanged,
     required this.onSourcesTap,
   });
 
-  final TimelineGeometry geometry;
   final CalendarViewMode selectedMode;
   final double zoomLevel;
   final bool syncInProgress;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
   final VoidCallback onToday;
   final ValueChanged<double> onZoomChanged;
   final VoidCallback onSourcesTap;
 
   @override
   Widget build(BuildContext context) {
-    final isCompact = MediaQuery.sizeOf(context).width < 900;
-    final periodCard = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppTheme.panel,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppTheme.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconButton(
-            onPressed: onPrevious,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  geometry.label,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Visual workload across hours, days, weeks, months and years',
-                  style: TextStyle(color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          FilledButton.tonal(onPressed: onToday, child: const Text('Today')),
-        ],
-      ),
-    );
-    final controls = Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        Container(
-          constraints: BoxConstraints(
-            minWidth: isCompact ? 280 : 360,
-            maxWidth: isCompact ? 420 : 360,
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-          decoration: BoxDecoration(
-            color: AppTheme.panel,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppTheme.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              decoration: BoxDecoration(
+                color: AppTheme.panel,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Zoom',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textSecondary,
+                  Row(
+                    children: [
+                      const Text(
+                        'Zoom',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        selectedMode.label,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 6,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 8,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 14,
+                      ),
+                    ),
+                    child: Slider(
+                      value: zoomLevel,
+                      min: 0,
+                      max: (CalendarViewMode.values.length - 1).toDouble(),
+                      divisions: 480,
+                      label: selectedMode.label,
+                      onChanged: onZoomChanged,
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    selectedMode.label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Hours',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        Spacer(),
+                        Text(
+                          'Year',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 6,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 8,
-                  ),
-                  overlayShape: const RoundSliderOverlayShape(
-                    overlayRadius: 14,
-                  ),
-                ),
-                child: Slider(
-                  value: zoomLevel,
-                  min: 0,
-                  max: (CalendarViewMode.values.length - 1).toDouble(),
-                  divisions: 480,
-                  label: selectedMode.label,
-                  onChanged: onZoomChanged,
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      'Hours',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                    Spacer(),
-                    Text(
-                      'Year',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-        FilledButton.tonalIcon(
-          onPressed: onSourcesTap,
-          icon: syncInProgress
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.cloud_sync_outlined),
-          label: const Text('Sources'),
-        ),
-      ],
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: [
-          if (isCompact) ...[
-            periodCard,
-            controls,
-          ] else
-            Row(
+          const SizedBox(width: 12),
+          IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: periodCard),
-                const SizedBox(width: 12),
-                controls,
+                FilledButton.tonalIcon(
+                  onPressed: onSourcesTap,
+                  icon: syncInProgress
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_sync_outlined),
+                  label: const Text('Sources'),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  onPressed: onToday,
+                  child: const Text('Today'),
+                ),
               ],
             ),
+          ),
         ],
       ),
     );
