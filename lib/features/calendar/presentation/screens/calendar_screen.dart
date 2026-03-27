@@ -986,15 +986,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                 _cancelOccurrenceDrag();
                                                 _activeResizeOccurrence =
                                                     item.occurrence;
-                                                _logResizeDebug(
-                                                  stage: 'begin',
-                                                  occurrence: item.occurrence,
-                                                  geometry: geometry,
-                                                  resizeStart: null,
-                                                  deltaPixels: null,
-                                                  horizontalScale:
-                                                      horizontalScale,
-                                                );
                                               },
                                               onResizeStart: (dx) =>
                                                   _resizeOccurrence(
@@ -1426,14 +1417,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             _cancelOccurrenceDrag();
                                             _activeResizeOccurrence =
                                                 item.occurrence;
-                                            _logResizeDebug(
-                                              stage: 'begin',
-                                              occurrence: item.occurrence,
-                                              geometry: geometry,
-                                              resizeStart: null,
-                                              deltaPixels: null,
-                                              horizontalScale: verticalScale,
-                                            );
                                           },
                                           onResizeStart: (delta) =>
                                               _resizeOccurrence(
@@ -1601,8 +1584,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double rowHeight,
     required double rowGap,
   }) {
-    final start = geometry.snap(
-      geometry.dateTimeForOffset(tapDx / horizontalScale),
+    final start = _creationStartForOffset(
+      geometry: geometry,
+      offset: tapDx / horizontalScale,
     );
     final previewDuration = geometry.slot;
     final lane = _laneForVerticalOffset(
@@ -1628,13 +1612,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     setState(() {
       _activeCreatePreview = preview;
     });
-    _logCreateDebug(
-      stage: 'preview-horizontal',
-      geometry: geometry,
-      tapDx: tapDx,
-      tapDy: tapDy,
-      preview: preview,
-    );
   }
 
   void _showCreatePreviewVertical({
@@ -1645,8 +1622,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double laneWidth,
     required double laneGap,
   }) {
-    final start = geometry.snap(
-      geometry.dateTimeForOffset(math.max(0, tapDy) / verticalScale),
+    final start = _creationStartForOffset(
+      geometry: geometry,
+      offset: math.max(0, tapDy) / verticalScale,
     );
     final previewDuration = geometry.slot;
     final lane = _laneForHorizontalOffset(
@@ -1671,13 +1649,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     setState(() {
       _activeCreatePreview = preview;
     });
-    _logCreateDebug(
-      stage: 'preview-vertical',
-      geometry: geometry,
-      tapDx: tapDx,
-      tapDy: tapDy,
-      preview: preview,
-    );
   }
 
   void _clearCreatePreview() {
@@ -1712,7 +1683,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final preview = _activeCreatePreview;
     final start =
         preview?.start ??
-        geometry.snap(geometry.dateTimeForOffset(tapDx / horizontalScale));
+        _creationStartForOffset(
+          geometry: geometry,
+          offset: tapDx / horizontalScale,
+        );
     final end =
         preview?.end ?? start.add(_defaultDurationForMode(geometry.mode));
     final lane =
@@ -1723,16 +1697,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           rowHeight: rowHeight,
           rowGap: rowGap,
         );
-    _logCreateDebug(
-      stage: 'create-horizontal',
-      geometry: geometry,
-      tapDx: tapDx,
-      tapDy: tapDy,
-      preview: preview,
-      start: start,
-      end: end,
-      lane: lane,
-    );
     try {
       final result = await showTaskEditorDialog(
         context,
@@ -1741,16 +1705,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       );
       if (result?.intent == TaskEditorIntent.save && result?.task != null) {
         final task = result!.task!;
-        _logCreateDebug(
-          stage: 'save-horizontal',
-          geometry: geometry,
-          tapDx: tapDx,
-          tapDy: tapDy,
-          preview: _activeCreatePreview,
-          start: task.startDateTime,
-          end: task.endDateTime,
-          lane: lane,
-        );
         await repository.saveTask(task.copyWith(laneIndex: lane));
       }
     } finally {
@@ -1783,8 +1737,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final preview = _activeCreatePreview;
     final start =
         preview?.start ??
-        geometry.snap(
-          geometry.dateTimeForOffset(math.max(0, tapDy) / verticalScale),
+        _creationStartForOffset(
+          geometry: geometry,
+          offset: math.max(0, tapDy) / verticalScale,
         );
     final end =
         preview?.end ?? start.add(_defaultDurationForMode(geometry.mode));
@@ -1795,16 +1750,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           laneWidth: laneWidth,
           laneGap: laneGap,
         );
-    _logCreateDebug(
-      stage: 'create-vertical',
-      geometry: geometry,
-      tapDx: tapDx,
-      tapDy: tapDy,
-      preview: preview,
-      start: start,
-      end: end,
-      lane: lane,
-    );
     try {
       final result = await showTaskEditorDialog(
         context,
@@ -1813,16 +1758,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       );
       if (result?.intent == TaskEditorIntent.save && result?.task != null) {
         final task = result!.task!;
-        _logCreateDebug(
-          stage: 'save-vertical',
-          geometry: geometry,
-          tapDx: tapDx,
-          tapDy: tapDy,
-          preview: _activeCreatePreview,
-          start: task.startDateTime,
-          end: task.endDateTime,
-          lane: lane,
-        );
         await repository.saveTask(task.copyWith(laneIndex: lane));
       }
     } finally {
@@ -2161,16 +2096,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         nextEnd = minimumResizeEnd(nextStart, geometry.mode);
       }
     }
-    _logResizeDebug(
-      stage: 'apply',
-      occurrence: occurrence,
-      geometry: geometry,
-      resizeStart: resizeStart,
-      deltaPixels: dx,
-      horizontalScale: horizontalScale,
-      nextStart: nextStart,
-      nextEnd: nextEnd,
-    );
     await repository.saveTask(
       occurrence.task.copyWith(
         startDateTime: nextStart,
@@ -2195,63 +2120,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  String _formatDebugDateTime(DateTime value) {
-    final local = value.toLocal();
-    String two(int part) => part.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
-  }
-
-  void _logCreateDebug({
-    required String stage,
+  DateTime _creationStartForOffset({
     required TimelineGeometry geometry,
-    required double tapDx,
-    required double tapDy,
-    TaskDropCandidate? preview,
-    DateTime? start,
-    DateTime? end,
-    int? lane,
+    required double offset,
   }) {
-    debugPrint(
-      '[timeline.create.$stage] '
-      'orientation=${_isVerticalTimeline ? 'vertical' : 'horizontal'} '
-      'mode=${geometry.mode.name} '
-      'tapDx=${tapDx.toStringAsFixed(1)} '
-      'tapDy=${tapDy.toStringAsFixed(1)} '
-      'previewLane=${preview?.lane ?? 'null'} '
-      'previewStart=${preview == null ? 'null' : _formatDebugDateTime(preview.start)} '
-      'previewEnd=${preview == null ? 'null' : _formatDebugDateTime(preview.end)} '
-      'previewRect=${preview == null ? 'null' : '${preview.left.toStringAsFixed(1)},${preview.top.toStringAsFixed(1)},${preview.width.toStringAsFixed(1)},${preview.height.toStringAsFixed(1)}'} '
-      'start=${start == null ? 'null' : _formatDebugDateTime(start)} '
-      'end=${end == null ? 'null' : _formatDebugDateTime(end)} '
-      'lane=${lane ?? 'null'} '
-      'slot=${geometry.slot.inMinutes}m',
-    );
-  }
-
-  void _logResizeDebug({
-    required String stage,
-    required CalendarOccurrence occurrence,
-    required TimelineGeometry geometry,
-    required bool? resizeStart,
-    required double? deltaPixels,
-    required double horizontalScale,
-    DateTime? nextStart,
-    DateTime? nextEnd,
-  }) {
-    debugPrint(
-      '[timeline.resize.$stage] '
-      'orientation=${_isVerticalTimeline ? 'vertical' : 'horizontal'} '
-      'mode=${geometry.mode.name} '
-      'instance=${occurrence.instanceId} '
-      'taskId=${occurrence.task.id} '
-      'title="${occurrence.task.title}" '
-      'resizeStart=${resizeStart == null ? 'null' : resizeStart.toString()} '
-      'deltaPx=${deltaPixels == null ? 'null' : deltaPixels.toStringAsFixed(1)} '
-      'scale=${horizontalScale.toStringAsFixed(4)} '
-      'current=${_formatDebugDateTime(occurrence.start)} -> ${_formatDebugDateTime(occurrence.end)} '
-      'next=${nextStart == null || nextEnd == null ? 'null' : '${_formatDebugDateTime(nextStart)} -> ${_formatDebugDateTime(nextEnd)}'}',
-    );
+    final clampedOffset = math.max(0.0, offset);
+    final minutes = (clampedOffset / geometry.pixelsPerMinute).floor();
+    final slotMinutes = geometry.slot.inMinutes;
+    final slotStartMinutes = (minutes / slotMinutes).floor() * slotMinutes;
+    return geometry.start.add(Duration(minutes: slotStartMinutes));
   }
 
   List<PositionedOccurrence> _layoutOccurrences(
@@ -2350,10 +2227,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double rowGap,
   }) {
     final laneExtent = rowHeight + rowGap;
-    return math.max(
-      0,
-      ((previewTop - topInset + rowHeight / 2) / laneExtent).floor(),
-    );
+    return math.max(0, ((previewTop - topInset) / laneExtent).floor());
   }
 
   bool _isHorizontalOccurrenceHit({
@@ -2388,7 +2262,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final laneExtent = laneWidth + laneGap;
     return math.max(
       0,
-      ((previewLeft - _verticalLaneInset + laneWidth / 2) / laneExtent).floor(),
+      ((previewLeft - _verticalLaneInset) / laneExtent).floor(),
     );
   }
 

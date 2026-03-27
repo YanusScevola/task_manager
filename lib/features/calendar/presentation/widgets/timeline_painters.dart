@@ -109,8 +109,8 @@ class StickyPrimaryHeaderRow extends StatelessWidget {
       child: AnimatedBuilder(
         animation: scrollController,
         builder: (context, child) {
-          final scrollOffset = scrollController.hasClients
-              ? scrollController.offset
+          final scrollOffset = scrollController.positions.isNotEmpty
+              ? scrollController.positions.last.pixels
               : 0.0;
           final layouts = stickyPrimaryHeaderLayouts(
             geometry: geometry,
