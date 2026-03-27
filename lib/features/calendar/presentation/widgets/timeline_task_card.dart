@@ -324,7 +324,10 @@ class _ResizeHandleState extends State<ResizeHandle> {
         child: SizedBox(
           width: widget.axis == Axis.horizontal ? 16 : double.infinity,
           height: widget.axis == Axis.vertical ? 16 : double.infinity,
-          child: Align(alignment: widget.alignment, child: const ResizeGrip()),
+          child: Align(
+            alignment: widget.alignment,
+            child: ResizeGrip(axis: widget.axis),
+          ),
         ),
       ),
     );
@@ -332,10 +335,13 @@ class _ResizeHandleState extends State<ResizeHandle> {
 }
 
 class ResizeGrip extends StatelessWidget {
-  const ResizeGrip({super.key});
+  const ResizeGrip({super.key, required this.axis});
+
+  final Axis axis;
 
   @override
   Widget build(BuildContext context) {
+    final isHorizontal = axis == Axis.horizontal;
     return Opacity(
       opacity: 0.28,
       child: DecoratedBox(
@@ -344,24 +350,41 @@ class ResizeGrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
         ),
         child: SizedBox(
-          width: 3,
-          height: 18,
+          width: isHorizontal ? 3 : 18,
+          height: isHorizontal ? 18 : 3,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(
-                3,
-                (_) => Container(
-                  width: 3,
-                  height: 3,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.textSecondary,
-                    shape: BoxShape.circle,
+            padding: isHorizontal
+                ? const EdgeInsets.symmetric(vertical: 2)
+                : const EdgeInsets.symmetric(horizontal: 2),
+            child: isHorizontal
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(
+                      3,
+                      (_) => Container(
+                        width: 3,
+                        height: 3,
+                        decoration: const BoxDecoration(
+                          color: AppTheme.textSecondary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(
+                      3,
+                      (_) => Container(
+                        width: 3,
+                        height: 3,
+                        decoration: const BoxDecoration(
+                          color: AppTheme.textSecondary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       ),
