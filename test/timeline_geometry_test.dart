@@ -189,5 +189,40 @@ void main() {
         DateTime(2026, 3, 11),
       );
     });
+
+    test('week segment starts at week scale and eases toward month', () {
+      expect(
+        timelinePixelsPerMinuteForZoomLevel(1.6),
+        timelinePixelsPerMinuteForMode(CalendarViewMode.week),
+      );
+      expect(
+        timelinePixelsPerMinuteForZoomLevel(2.0),
+        closeTo(
+          timelinePixelsPerMinuteForMode(CalendarViewMode.week) +
+              (timelinePixelsPerMinuteForMode(CalendarViewMode.month) -
+                      timelinePixelsPerMinuteForMode(CalendarViewMode.week)) /
+                  2,
+          1e-9,
+        ),
+      );
+      expect(
+        timelinePixelsPerMinuteForZoomLevel(2.4),
+        closeTo(timelinePixelsPerMinuteForMode(CalendarViewMode.month), 1e-9),
+      );
+    });
+
+    test('year segment keeps zooming out after year starts', () {
+      final yearScale = timelinePixelsPerMinuteForMode(CalendarViewMode.year);
+
+      expect(
+        timelinePixelsPerMinuteForZoomLevel(3.2),
+        closeTo(yearScale, 1e-9),
+      );
+      expect(timelinePixelsPerMinuteForZoomLevel(3.6), lessThan(yearScale));
+      expect(
+        timelinePixelsPerMinuteForZoomLevel(4.0),
+        lessThan(timelinePixelsPerMinuteForZoomLevel(3.6)),
+      );
+    });
   });
 }

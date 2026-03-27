@@ -22,18 +22,36 @@ double timelinePixelsPerMinuteForMode(CalendarViewMode mode) {
   }
 }
 
+double _timelinePixelsPerMinuteForYearSegmentEnd() {
+  final monthScale = timelinePixelsPerMinuteForMode(CalendarViewMode.month);
+  final yearScale = timelinePixelsPerMinuteForMode(CalendarViewMode.year);
+  // Continue the month -> year zoom ratio one more segment so Year still has room
+  // to zoom out after the mode switch happens at its left boundary.
+  return (yearScale * yearScale) / monthScale;
+}
+
 double timelinePixelsPerMinuteForZoomLevel(double zoomLevel) {
   final clamped = clampCalendarZoomLevel(zoomLevel);
-  final lowerIndex = clamped.floor();
-  final upperIndex = clamped.ceil();
+  final segmentWidth =
+      (CalendarViewMode.values.length - 1) / CalendarViewMode.values.length;
+  final lowerIndex = (clamped / segmentWidth).floor().clamp(
+    0,
+    CalendarViewMode.values.length - 1,
+  );
+  final upperIndex = math.min(
+    lowerIndex + 1,
+    CalendarViewMode.values.length - 1,
+  );
   final lowerMode = CalendarViewMode.values[lowerIndex];
-  final upperMode = CalendarViewMode.values[upperIndex];
   final lowerValue = timelinePixelsPerMinuteForMode(lowerMode);
-  final upperValue = timelinePixelsPerMinuteForMode(upperMode);
+  final segmentStart = lowerIndex * segmentWidth;
+  final t = ((clamped - segmentStart) / segmentWidth).clamp(0.0, 1.0);
   if (lowerIndex == upperIndex) {
-    return lowerValue;
+    final yearEndValue = _timelinePixelsPerMinuteForYearSegmentEnd();
+    return lowerValue + (yearEndValue - lowerValue) * t;
   }
-  final t = clamped - lowerIndex;
+  final upperMode = CalendarViewMode.values[upperIndex];
+  final upperValue = timelinePixelsPerMinuteForMode(upperMode);
   return lowerValue + (upperValue - lowerValue) * t;
 }
 
