@@ -1613,18 +1613,7 @@ double resizeDragSensitivityForMode(CalendarViewMode mode) {
 
 @visibleForTesting
 Duration resizeSnapStepForMode(CalendarViewMode mode) {
-  switch (mode) {
-    case CalendarViewMode.hours:
-      return const Duration(minutes: 15);
-    case CalendarViewMode.day:
-      return const Duration(minutes: 15);
-    case CalendarViewMode.week:
-      return const Duration(hours: 1);
-    case CalendarViewMode.month:
-      return const Duration(hours: 2);
-    case CalendarViewMode.year:
-      return const Duration(days: 1);
-  }
+  return timelineTaskSnapStepForMode(mode);
 }
 
 DateTime _snapResizeDateTime({

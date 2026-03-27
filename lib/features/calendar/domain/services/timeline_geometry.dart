@@ -7,6 +7,21 @@ import 'package:task_manager_app/features/calendar/domain/entities/calendar_view
 const timelineDefaultBufferedPageCount = 1;
 const timelineInteractiveBufferedPageCount = 6;
 
+Duration timelineTaskSnapStepForMode(CalendarViewMode mode) {
+  switch (mode) {
+    case CalendarViewMode.hours:
+      return const Duration(minutes: 15);
+    case CalendarViewMode.day:
+      return const Duration(minutes: 30);
+    case CalendarViewMode.week:
+      return const Duration(hours: 2);
+    case CalendarViewMode.month:
+      return const Duration(hours: 6);
+    case CalendarViewMode.year:
+      return const Duration(days: 1);
+  }
+}
+
 class HeaderSegment {
   const HeaderSegment({
     required this.label,
@@ -88,24 +103,9 @@ class TimelineGeometry {
   }
 
   DateTime snap(DateTime dateTime) {
-    switch (mode) {
-      case CalendarViewMode.month:
-        final minutes = dateTime.difference(start).inMinutes;
-        const stepMinutes = 120;
-        final snappedMinutes = (minutes / stepMinutes).round() * stepMinutes;
-        return start.add(Duration(minutes: snappedMinutes));
-      case CalendarViewMode.year:
-        final minutes = dateTime.difference(start).inMinutes;
-        const stepMinutes = 1440;
-        final snappedMinutes = (minutes / stepMinutes).round() * stepMinutes;
-        return start.add(Duration(minutes: snappedMinutes));
-      case CalendarViewMode.hours:
-      case CalendarViewMode.day:
-      case CalendarViewMode.week:
-        break;
-    }
+    final step = timelineTaskSnapStepForMode(mode);
     final minutes = dateTime.difference(start).inMinutes;
-    final snappedMinutes = (minutes / slot.inMinutes).round() * slot.inMinutes;
+    final snappedMinutes = (minutes / step.inMinutes).round() * step.inMinutes;
     return start.add(Duration(minutes: snappedMinutes));
   }
 
