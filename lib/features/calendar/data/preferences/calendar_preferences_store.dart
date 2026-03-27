@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:task_manager_app/features/calendar/domain/entities/calendar_timeline_orientation.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_viewport_state.dart';
 import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
@@ -14,6 +15,7 @@ class CalendarPreferencesStore {
   static const _viewModeKey = 'calendar.viewMode';
   static const _zoomKey = 'calendar.zoom';
   static const _anchorKey = 'calendar.anchor';
+  static const _orientationKey = 'calendar.orientation';
   static const _horizontalOffsetKey = 'calendar.hOffset';
   static const _verticalOffsetKey = 'calendar.vOffset';
 
@@ -26,6 +28,9 @@ class CalendarPreferencesStore {
     final anchorDate = anchorMillis == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(anchorMillis);
+    final timelineOrientation = CalendarTimelineOrientation.fromName(
+      prefs.getString(_orientationKey),
+    );
     final zoomLevel = clampCalendarZoomLevel(
       prefs.getDouble(_zoomKey) ?? mode.index.toDouble(),
     );
@@ -41,6 +46,7 @@ class CalendarPreferencesStore {
     return CalendarViewportState(
       viewMode: mode,
       anchorDate: anchorDate,
+      timelineOrientation: timelineOrientation,
       zoomLevel: zoomLevel,
       horizontalOffset: horizontalOffset,
       verticalOffset: verticalOffset,
@@ -52,6 +58,7 @@ class CalendarPreferencesStore {
     await prefs.setString(_viewModeKey, state.viewMode.name);
     await prefs.setDouble(_zoomKey, state.zoomLevel);
     await prefs.setInt(_anchorKey, state.anchorDate.millisecondsSinceEpoch);
+    await prefs.setString(_orientationKey, state.timelineOrientation.name);
     await prefs.setDouble(_horizontalOffsetKey, state.horizontalOffset);
     await prefs.setDouble(_verticalOffsetKey, state.verticalOffset);
   }

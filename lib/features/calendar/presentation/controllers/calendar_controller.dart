@@ -6,6 +6,7 @@ import 'package:task_manager_app/features/calendar/data/preferences/calendar_pre
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_occurrence.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_task.dart';
+import 'package:task_manager_app/features/calendar/domain/entities/calendar_timeline_orientation.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_viewport_state.dart';
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
@@ -219,6 +220,26 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       currentPageIndex: cache.currentPageIndex,
     );
     _logZoomControllerState('go-to-today');
+    _persist();
+  }
+
+  void setTimelineOrientation(
+    CalendarTimelineOrientation orientation, {
+    DateTime? focusDate,
+  }) {
+    final anchorDate = focusDate ?? state.viewport.anchorDate;
+    final cache = _pageCacheForFocus(state.viewport.viewMode, anchorDate);
+    state = state.copyWith(
+      viewport: state.viewport.copyWith(
+        timelineOrientation: orientation,
+        anchorDate: anchorDate,
+        horizontalOffset: 0,
+        verticalOffset: 0,
+      ),
+      pages: cache.pages,
+      currentPageIndex: cache.currentPageIndex,
+    );
+    _logZoomControllerState('set-orientation');
     _persist();
   }
 
@@ -494,6 +515,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final signature = [
       action,
       state.viewport.viewMode.name,
+      state.viewport.timelineOrientation.name,
       state.viewport.anchorDate.toIso8601String(),
       _formatLogDouble(state.viewport.zoomLevel, 3),
       state.currentPageIndex,
@@ -509,6 +531,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     debugPrint(
       '[timeline.controller.$action] '
       'mode=${state.viewport.viewMode.name} '
+      'orientation=${state.viewport.timelineOrientation.name} '
       'zoom=${_formatLogDouble(state.viewport.zoomLevel, 3)} '
       'anchor=${_formatLogDateTime(state.viewport.anchorDate)} '
       'pageIndex=${state.currentPageIndex}/${state.pages.length - 1} '

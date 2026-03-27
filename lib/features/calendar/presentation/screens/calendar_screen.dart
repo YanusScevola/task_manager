@@ -9,6 +9,7 @@ import 'package:task_manager_app/core/theme/app_theme.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_occurrence.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_sync_source.dart';
+import 'package:task_manager_app/features/calendar/domain/entities/calendar_timeline_orientation.dart';
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
 import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
@@ -21,6 +22,10 @@ const _headerSecondaryRowHeight = 46.0;
 const _headerPrimaryLabelLeftPadding = 8.0;
 const _paginationEdgeTolerance = 0.5;
 const _paginationPrefetchDistance = 100.0;
+const _verticalHeaderWidth = 124.0;
+const _verticalLaneWidth = 280.0;
+const _verticalLaneGap = 12.0;
+const _verticalLaneInset = 12.0;
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -55,11 +60,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   final Map<String, int> _resolvedLanesByInstance = {};
   List<_PositionedOccurrence> _latestVisiblePositioned = const [];
   double _latestHorizontalScale = 1;
-  double _latestTimelineWidth = 0;
   double _latestLeadingInset = 0;
   double _timelineViewportWidth = 0;
   String? _lastViewportDebugSignature;
   String? _lastZoomDebugSignature;
+
+  bool get _isVerticalTimeline =>
+      ref.read(calendarControllerProvider).viewport.timelineOrientation ==
+      CalendarTimelineOrientation.vertical;
 
   @override
   void initState() {
@@ -91,23 +99,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _syncHeaderToBody() {
+    final targetController = _isVerticalTimeline
+        ? _bodyVerticalController
+        : _bodyHorizontalController;
     if (_syncingHorizontal ||
         _suppressScrollHandlers ||
-        !_bodyHorizontalController.hasClients) {
+        !targetController.hasClients) {
       return;
     }
     _syncingHorizontal = true;
-    _bodyHorizontalController.jumpTo(
+    targetController.jumpTo(
       _headerScrollController.offset.clamp(
         0,
-        _bodyHorizontalController.position.maxScrollExtent,
+        targetController.position.maxScrollExtent,
       ),
     );
     _syncingHorizontal = false;
-    _handleHorizontalViewportChanged();
+    if (_isVerticalTimeline) {
+      _persistViewportOffsets();
+      _maybeRepaginate();
+    } else {
+      _handleHorizontalViewportChanged();
+    }
   }
 
   void _syncBodyToHeader() {
+    if (_isVerticalTimeline) {
+      return;
+    }
     if (_syncingHorizontal ||
         _suppressScrollHandlers ||
         !_headerScrollController.hasClients) {
@@ -128,6 +147,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (_suppressScrollHandlers) {
       return;
     }
+    if (_isVerticalTimeline && _headerScrollController.hasClients) {
+      _syncingHorizontal = true;
+      try {
+        _headerScrollController.jumpTo(
+          _bodyVerticalController.offset.clamp(
+            0,
+            _headerScrollController.position.maxScrollExtent,
+          ),
+        );
+      } finally {
+        _syncingHorizontal = false;
+      }
+      _maybeRepaginate();
+    }
     _persistViewportOffsets();
   }
 
@@ -136,7 +169,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       return;
     }
     _persistViewportOffsets();
-    _maybeRepaginate();
+    if (!_isVerticalTimeline) {
+      _maybeRepaginate();
+    }
   }
 
   void _persistViewportOffsets({DateTime? focusDate}) {
@@ -161,27 +196,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   DateTime? _currentViewportFocusDate() {
     final geometry = _latestGeometry;
-    if (geometry == null || !_bodyHorizontalController.hasClients) {
+    final timeAxisController = _isVerticalTimeline
+        ? _bodyVerticalController
+        : _bodyHorizontalController;
+    if (geometry == null || !timeAxisController.hasClients) {
       return null;
     }
     final metrics = _resolveHorizontalMetrics(geometry);
     if (metrics == null || metrics.scale <= 0) {
       return null;
     }
-    final viewportDimension =
-        _bodyHorizontalController.position.viewportDimension;
+    final viewportDimension = timeAxisController.position.viewportDimension;
     if (viewportDimension <= 0) {
       return null;
     }
-    final centerOffset =
-        _bodyHorizontalController.offset + viewportDimension / 2;
+    final centerOffset = timeAxisController.offset + viewportDimension / 2;
     final contentCenterOffset = (centerOffset - metrics.leading).clamp(
       0.0,
       metrics.timelineWidth,
     );
-    return geometry.dateTimeForOffset(
-      contentCenterOffset / metrics.scale,
-    );
+    return geometry.dateTimeForOffset(contentCenterOffset / metrics.scale);
   }
 
   ({double leading, double trailing}) _timelineHorizontalInsets(
@@ -192,7 +226,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   ({double scale, double leading, double timelineWidth})?
-      _resolveHorizontalMetrics(TimelineGeometry geometry) {
+  _resolveHorizontalMetrics(TimelineGeometry geometry) {
     if (_timelineViewportWidth <= 0) {
       return null;
     }
@@ -215,14 +249,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   void _maybeRepaginate() {
     final geometry = _latestGeometry;
-    if (geometry == null || !_bodyHorizontalController.hasClients) {
+    final timeAxisController = _isVerticalTimeline
+        ? _bodyVerticalController
+        : _bodyHorizontalController;
+    if (geometry == null || !timeAxisController.hasClients) {
       return;
     }
     final metrics = _resolveHorizontalMetrics(geometry);
     if (metrics == null || metrics.scale <= 0) {
       return;
     }
-    final position = _bodyHorizontalController.position;
+    final position = timeAxisController.position;
     final viewportDimension = position.viewportDimension;
     if (viewportDimension <= 0) {
       return;
@@ -246,9 +283,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final edgeOffset = isAtLeftEdge
         ? currentOffset
         : currentOffset + viewportDimension;
-    final edgeDate = geometry.dateTimeForOffset(
-      edgeOffset / metrics.scale,
-    );
+    final edgeDate = geometry.dateTimeForOffset(edgeOffset / metrics.scale);
     final oldEdgePixel = geometry.positionOf(edgeDate) * metrics.scale;
 
     final update = ref
@@ -261,7 +296,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final newGeometry = ref.read(timelineGeometryProvider);
       final newScale = _timelineHorizontalScale(
         newGeometry,
-        _timelineViewportWidth,
+        position.viewportDimension,
         ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
       final delta = newGeometry.positionOf(edgeDate) * newScale - oldEdgePixel;
@@ -273,7 +308,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         // corrected here, so the fling continues without interruption.
         _suppressScrollHandlers = true;
         try {
-          _bodyHorizontalController.position.correctBy(delta);
+          timeAxisController.position.correctBy(delta);
           if (_headerScrollController.hasClients) {
             _headerScrollController.position.correctBy(delta);
           }
@@ -285,30 +320,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  void _alignToCurrentPageStart() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final geometry = ref.read(timelineGeometryProvider);
-      final horizontalScale = _timelineHorizontalScale(
-        geometry,
-        _timelineViewportWidth,
-        ref.read(calendarControllerProvider).viewport.zoomLevel,
-      );
-      _jumpToOffsets(
-        horizontalOffset: geometry.currentPageStartOffset * horizontalScale,
-        persist: true,
-      );
-    });
-  }
-
   void _alignNowIndicatorToCenter({
     double? verticalOffset,
     bool persist = true,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_bodyHorizontalController.hasClients) {
+      final timeAxisController = _isVerticalTimeline
+          ? _bodyVerticalController
+          : _bodyHorizontalController;
+      if (!mounted || !timeAxisController.hasClients) {
         return;
       }
       final geometry = ref.read(timelineGeometryProvider);
@@ -319,19 +339,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       }
       final horizontalScale = _timelineHorizontalScale(
         geometry,
-        _timelineViewportWidth,
+        timeAxisController.position.viewportDimension,
         ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
-      final viewportDimension =
-          _bodyHorizontalController.position.viewportDimension;
+      final viewportDimension = timeAxisController.position.viewportDimension;
       if (viewportDimension <= 0) {
         return;
       }
       final targetOffset =
           geometry.positionOf(now) * horizontalScale - viewportDimension / 2;
       _jumpToOffsets(
-        horizontalOffset: targetOffset,
-        verticalOffset: verticalOffset,
+        horizontalOffset: _isVerticalTimeline ? null : targetOffset,
+        verticalOffset: _isVerticalTimeline ? targetOffset : verticalOffset,
         persist: persist,
       );
     });
@@ -339,7 +358,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   void _handleZoomLevelChanged(double zoomLevel) {
     final geometry = _latestGeometry;
-    if (geometry == null || !_bodyHorizontalController.hasClients) {
+    final timeAxisController = _isVerticalTimeline
+        ? _bodyVerticalController
+        : _bodyHorizontalController;
+    if (geometry == null || !timeAxisController.hasClients) {
       ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
       return;
     }
@@ -348,14 +370,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
       return;
     }
-    final viewportDimension =
-        _bodyHorizontalController.position.viewportDimension;
+    final viewportDimension = timeAxisController.position.viewportDimension;
     if (viewportDimension <= 0) {
       ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
       return;
     }
-    final centerOffset =
-        _bodyHorizontalController.offset + viewportDimension / 2;
+    final centerOffset = timeAxisController.offset + viewportDimension / 2;
     final contentCenterOffset = (centerOffset - metrics.leading).clamp(
       0.0,
       metrics.timelineWidth,
@@ -363,7 +383,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final centerDate = geometry.dateTimeForOffset(
       contentCenterOffset / metrics.scale,
     );
-    final currentBodyOffset = _bodyHorizontalController.offset;
+    final currentBodyOffset = timeAxisController.offset;
     final currentHeaderOffset = _headerScrollController.hasClients
         ? _headerScrollController.offset
         : 0.0;
@@ -389,7 +409,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         .zoomLevel;
     final newScale = _timelineHorizontalScale(
       newGeometry,
-      _timelineViewportWidth,
+      viewportDimension,
       newZoomLevel,
     );
     final newInsets = _timelineHorizontalInsets(newGeometry, newScale);
@@ -397,7 +417,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     // same timeline model that is already applied in controller state.
     _latestGeometry = newGeometry;
     _latestHorizontalScale = newScale;
-    _latestTimelineWidth = newGeometry.width * newScale;
     _latestLeadingInset = newInsets.leading;
     final targetOffset =
         newInsets.leading +
@@ -420,7 +439,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (delta.abs() > 0.5) {
       _suppressScrollHandlers = true;
       try {
-        _bodyHorizontalController.position.correctBy(delta);
+        timeAxisController.position.correctBy(delta);
         if (_headerScrollController.hasClients) {
           _headerScrollController.position.correctBy(
             targetOffset - currentHeaderOffset,
@@ -435,7 +454,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         requestedZoomLevel: newZoomLevel,
         geometry: newGeometry,
         viewportDimension: viewportDimension,
-        bodyOffset: _bodyHorizontalController.offset,
+        bodyOffset: timeAxisController.offset,
         headerOffset: _headerScrollController.hasClients
             ? _headerScrollController.offset
             : 0.0,
@@ -460,7 +479,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             .toDouble();
         _bodyHorizontalController.jumpTo(clamped);
       }
-      if (horizontalOffset != null && _headerScrollController.hasClients) {
+      if (horizontalOffset != null &&
+          _headerScrollController.hasClients &&
+          !_isVerticalTimeline) {
         final clamped = horizontalOffset
             .clamp(0, _headerScrollController.position.maxScrollExtent)
             .toDouble();
@@ -471,6 +492,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             .clamp(0, _bodyVerticalController.position.maxScrollExtent)
             .toDouble();
         _bodyVerticalController.jumpTo(clamped);
+      }
+      if (verticalOffset != null &&
+          _headerScrollController.hasClients &&
+          _isVerticalTimeline) {
+        final clamped = verticalOffset
+            .clamp(0, _headerScrollController.position.maxScrollExtent)
+            .toDouble();
+        _headerScrollController.jumpTo(clamped);
       }
     } finally {
       _suppressScrollHandlers = false;
@@ -490,6 +519,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
     final zoomLevel = ref.watch(
       calendarControllerProvider.select((state) => state.viewport.zoomLevel),
+    );
+    final timelineOrientation = ref.watch(
+      calendarControllerProvider.select(
+        (state) => state.viewport.timelineOrientation,
+      ),
     );
     final syncInProgress = ref.watch(
       calendarControllerProvider.select((state) => state.syncInProgress),
@@ -539,19 +573,49 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           context: context,
                           backgroundColor: AppTheme.panel,
                           isScrollControlled: true,
-                          builder: (context) => SyncSourcesSheet(
-                            sources: sources,
-                            syncInProgress: syncInProgress,
-                            onSync: () {
-                              Navigator.of(context).pop();
-                              ref
-                                  .read(calendarControllerProvider.notifier)
-                                  .syncVisibleRange();
-                            },
-                            onToggle: (source, enabled) {
-                              return repository.setSourceEnabled(
-                                source.name,
-                                enabled,
+                          builder: (context) => Consumer(
+                            builder: (context, ref, _) {
+                              final currentOrientation = ref.watch(
+                                calendarControllerProvider.select(
+                                  (state) => state.viewport.timelineOrientation,
+                                ),
+                              );
+                              return CalendarSettingsSheet(
+                                sources: sources,
+                                syncInProgress: syncInProgress,
+                                timelineOrientation: currentOrientation,
+                                onSync: () {
+                                  Navigator.of(context).pop();
+                                  ref
+                                      .read(calendarControllerProvider.notifier)
+                                      .syncVisibleRange();
+                                },
+                                onOrientationChanged: (enabled) {
+                                  final focusDate =
+                                      _currentViewportFocusDate() ??
+                                      ref
+                                          .read(calendarControllerProvider)
+                                          .viewport
+                                          .anchorDate;
+                                  ref
+                                      .read(calendarControllerProvider.notifier)
+                                      .setTimelineOrientation(
+                                        enabled
+                                            ? CalendarTimelineOrientation
+                                                  .vertical
+                                            : CalendarTimelineOrientation
+                                                  .horizontal,
+                                        focusDate: focusDate,
+                                      );
+                                  _hydratedOffsets = false;
+                                  _initialViewportApplied = false;
+                                },
+                                onToggleSource: (source, enabled) {
+                                  return repository.setSourceEnabled(
+                                    source.name,
+                                    enabled,
+                                  );
+                                },
                               );
                             },
                           ),
@@ -570,6 +634,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               occurrences,
                               repository,
                               zoomLevel,
+                              timelineOrientation,
                             ),
                             loading: () => const Center(
                               child: CircularProgressIndicator(),
@@ -598,6 +663,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<CalendarOccurrence> occurrences,
     CalendarRepository repository,
     double zoomLevel,
+    CalendarTimelineOrientation timelineOrientation,
   ) {
     final draggedOccurrenceId = _activeTaskDrag?.occurrence.instanceId;
     final scrollBehavior = _timelineScrollBehavior(
@@ -619,7 +685,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ? 1
         : visiblePositioned.map((item) => item.lane).reduce(math.max) + 1;
 
-    return LayoutBuilder(
+    if (timelineOrientation == CalendarTimelineOrientation.vertical) {
+      return _buildVerticalTimeline(
+        context,
+        geometry,
+        repository,
+        zoomLevel,
+        visiblePositioned,
+        laneCount,
+        scrollBehavior,
+        scrollPhysics,
+      );
+    }
+
+    final timeline = LayoutBuilder(
       builder: (context, constraints) {
         final timelineViewportWidth = math.max(0.0, constraints.maxWidth);
         final horizontalScale = _timelineHorizontalScale(
@@ -630,7 +709,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         final timelineWidth = geometry.width * horizontalScale;
         _latestGeometry = geometry;
         _latestHorizontalScale = horizontalScale;
-        _latestTimelineWidth = timelineWidth;
         _latestLeadingInset = 0;
         _timelineViewportWidth = timelineViewportWidth;
 
@@ -814,6 +892,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             height: effectiveRowHeight,
                                             child: _TimelineTaskCard(
                                               occurrence: item.occurrence,
+                                              axis: Axis.horizontal,
                                               isDragging:
                                                   _activeTaskDrag
                                                       ?.occurrence
@@ -938,6 +1017,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     : 0.62,
                                                 child: _TimelineTaskCard(
                                                   occurrence: drag.occurrence,
+                                                  axis: Axis.horizontal,
                                                   isPreview: true,
                                                   onTap: () {},
                                                   onDelete: () {},
@@ -1016,6 +1096,339 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         );
       },
     );
+
+    return timeline;
+  }
+
+  Widget _buildVerticalTimeline(
+    BuildContext context,
+    TimelineGeometry geometry,
+    CalendarRepository repository,
+    double zoomLevel,
+    List<_PositionedOccurrence> visiblePositioned,
+    int laneCount,
+    ScrollBehavior scrollBehavior,
+    ScrollPhysics scrollPhysics,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportHeight = math.max(0.0, constraints.maxHeight);
+        final verticalScale = _timelineHorizontalScale(
+          geometry,
+          viewportHeight,
+          zoomLevel,
+        );
+        final timelineHeight = geometry.width * verticalScale;
+        final activeLaneCount = math.max(
+          laneCount,
+          (_activeTaskDropCandidate?.lane ?? -1) + 1,
+        );
+        final laneExtent = _verticalLaneWidth + _verticalLaneGap;
+        final lanesWidth =
+            activeLaneCount * _verticalLaneWidth +
+            math.max(0, activeLaneCount - 1) * _verticalLaneGap +
+            _verticalLaneInset * 2;
+
+        _latestGeometry = geometry;
+        _latestHorizontalScale = verticalScale;
+        _latestLeadingInset = 0;
+        _timelineViewportWidth = viewportHeight;
+
+        return Row(
+          children: [
+            Container(
+              width: _verticalHeaderWidth,
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: AppTheme.panel,
+                border: const Border(
+                  top: BorderSide(color: AppTheme.border),
+                  bottom: BorderSide(color: AppTheme.border),
+                  right: BorderSide(color: AppTheme.border),
+                ),
+              ),
+              child: ScrollConfiguration(
+                behavior: scrollBehavior,
+                child: SingleChildScrollView(
+                  key: _headerScrollKey,
+                  controller: _headerScrollController,
+                  physics: scrollPhysics,
+                  child: SizedBox(
+                    width: _verticalHeaderWidth,
+                    height: timelineHeight,
+                    child: CustomPaint(
+                      painter: _VerticalHeaderPainter(
+                        geometry: geometry,
+                        verticalScale: verticalScale,
+                        now: _now,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.panel,
+                  border: const Border(
+                    top: BorderSide(color: AppTheme.border),
+                    bottom: BorderSide(color: AppTheme.border),
+                  ),
+                ),
+                child: ScrollConfiguration(
+                  behavior: scrollBehavior,
+                  child: Scrollbar(
+                    controller: _bodyHorizontalController,
+                    notificationPredicate: (notification) =>
+                        notification.metrics.axis == Axis.horizontal,
+                    thumbVisibility: _initialViewportApplied,
+                    child: SingleChildScrollView(
+                      key: _bodyHorizontalScrollKey,
+                      controller: _bodyHorizontalController,
+                      scrollDirection: Axis.horizontal,
+                      physics: scrollPhysics,
+                      child: SizedBox(
+                        width: math.max(
+                          constraints.maxWidth - _verticalHeaderWidth - 12,
+                          lanesWidth,
+                        ),
+                        child: Scrollbar(
+                          controller: _bodyVerticalController,
+                          notificationPredicate: (notification) =>
+                              notification.metrics.axis == Axis.vertical,
+                          thumbVisibility: _initialViewportApplied,
+                          child: SingleChildScrollView(
+                            key: _bodyVerticalScrollKey,
+                            controller: _bodyVerticalController,
+                            physics: scrollPhysics,
+                            padding: const EdgeInsets.only(bottom: 24),
+                            child: SizedBox(
+                              width: math.max(
+                                constraints.maxWidth -
+                                    _verticalHeaderWidth -
+                                    12,
+                                lanesWidth,
+                              ),
+                              height: timelineHeight,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTapUp: (details) {
+                                  _createTaskVertical(
+                                    context,
+                                    geometry: geometry,
+                                    tapDx: details.localPosition.dx,
+                                    tapDy: details.localPosition.dy,
+                                    repository: repository,
+                                    verticalScale: verticalScale,
+                                    laneWidth: _verticalLaneWidth,
+                                    laneGap: _verticalLaneGap,
+                                  );
+                                },
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(
+                                      child: CustomPaint(
+                                        painter: _VerticalTimelineGridPainter(
+                                          geometry: geometry,
+                                          laneCount: activeLaneCount,
+                                          verticalScale: verticalScale,
+                                          laneWidth: _verticalLaneWidth,
+                                          laneGap: _verticalLaneGap,
+                                          laneInset: _verticalLaneInset,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_activeTaskDropCandidate
+                                        case final candidate?)
+                                      Positioned(
+                                        left: candidate.left,
+                                        top: candidate.top,
+                                        width: candidate.width,
+                                        height: candidate.height,
+                                        child: IgnorePointer(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: candidate.isValid
+                                                  ? AppTheme.accentBlue
+                                                        .withValues(alpha: 0.12)
+                                                  : AppTheme.accentRed
+                                                        .withValues(
+                                                          alpha: 0.10,
+                                                        ),
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                              border: Border.all(
+                                                color: candidate.isValid
+                                                    ? AppTheme.accentBlue
+                                                    : AppTheme.accentRed,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ...visiblePositioned.map((item) {
+                                      final top = item.left * verticalScale;
+                                      final left =
+                                          _verticalLaneInset +
+                                          item.lane * laneExtent;
+                                      return Positioned(
+                                        left: left,
+                                        top: top,
+                                        width: _verticalLaneWidth,
+                                        height: math.max(
+                                          item.width * verticalScale,
+                                          44,
+                                        ),
+                                        child: _TimelineTaskCard(
+                                          occurrence: item.occurrence,
+                                          axis: Axis.vertical,
+                                          isDragging:
+                                              _activeTaskDrag
+                                                  ?.occurrence
+                                                  .instanceId ==
+                                              item.occurrence.instanceId,
+                                          onTap: () => _editTask(
+                                            context,
+                                            occurrence: item.occurrence,
+                                            repository: repository,
+                                          ),
+                                          onDelete: () => repository.deleteTask(
+                                            item.occurrence.task,
+                                          ),
+                                          onMoveStart: () =>
+                                              _startOccurrenceDrag(
+                                                item,
+                                                left: left,
+                                                top: top,
+                                                width: _verticalLaneWidth,
+                                                height: math.max(
+                                                  item.width * verticalScale,
+                                                  44,
+                                                ),
+                                                geometry: geometry,
+                                                horizontalScale: verticalScale,
+                                                timelineWidth: timelineHeight,
+                                                topInset: 0,
+                                                rowHeight: _verticalLaneWidth,
+                                                rowGap: _verticalLaneGap,
+                                                positionedOccurrences:
+                                                    visiblePositioned
+                                                        .where(
+                                                          (candidate) =>
+                                                              candidate
+                                                                  .occurrence
+                                                                  .instanceId !=
+                                                              item
+                                                                  .occurrence
+                                                                  .instanceId,
+                                                        )
+                                                        .toList(),
+                                              ),
+                                          onMoveUpdate: (delta) =>
+                                              _updateOccurrenceDrag(
+                                                delta,
+                                                geometry: geometry,
+                                                horizontalScale: verticalScale,
+                                                timelineWidth: timelineHeight,
+                                                topInset: 0,
+                                                rowHeight: _verticalLaneWidth,
+                                                rowGap: _verticalLaneGap,
+                                                positionedOccurrences:
+                                                    visiblePositioned
+                                                        .where(
+                                                          (candidate) =>
+                                                              candidate
+                                                                  .occurrence
+                                                                  .instanceId !=
+                                                              item
+                                                                  .occurrence
+                                                                  .instanceId,
+                                                        )
+                                                        .toList(),
+                                              ),
+                                          onMoveEnd: () =>
+                                              _finishOccurrenceDrag(repository),
+                                          onMoveCancel: _cancelOccurrenceDrag,
+                                          onResizeBegin: () {
+                                            _cancelOccurrenceDrag();
+                                            _activeResizeOccurrence =
+                                                item.occurrence;
+                                          },
+                                          onResizeStart: (delta) =>
+                                              _resizeOccurrence(
+                                                _activeResizeOccurrence ??
+                                                    item.occurrence,
+                                                geometry,
+                                                delta,
+                                                repository,
+                                                resizeStart: true,
+                                                horizontalScale: verticalScale,
+                                              ),
+                                          onResizeEnd: (delta) =>
+                                              _resizeOccurrence(
+                                                _activeResizeOccurrence ??
+                                                    item.occurrence,
+                                                geometry,
+                                                delta,
+                                                repository,
+                                                resizeStart: false,
+                                                horizontalScale: verticalScale,
+                                              ),
+                                        ),
+                                      );
+                                    }),
+                                    if (_now.isAfter(geometry.start) &&
+                                        _now.isBefore(geometry.end))
+                                      Positioned(
+                                        left: 0,
+                                        right: 0,
+                                        top:
+                                            geometry.positionOf(_now) *
+                                                verticalScale -
+                                            14,
+                                        height: 28,
+                                        child: IgnorePointer(
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 52,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    color: AppTheme.accentRed,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: Container(
+                                                  height: 1,
+                                                  color: AppTheme.accentRed,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _restoreInitialViewport({required double verticalOffset}) {
@@ -1037,13 +1450,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         _restoreInitialViewport(verticalOffset: verticalOffset);
         return;
       }
+      final timeAxisController = _isVerticalTimeline
+          ? _bodyVerticalController
+          : _bodyHorizontalController;
       final horizontalScale = _timelineHorizontalScale(
         geometry,
-        _timelineViewportWidth,
+        timeAxisController.position.viewportDimension,
         ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
-      final viewportDimension =
-          _bodyHorizontalController.position.viewportDimension;
+      final viewportDimension = timeAxisController.position.viewportDimension;
       if (viewportDimension <= 0) {
         _restoreInitialViewport(verticalOffset: verticalOffset);
         return;
@@ -1058,8 +1473,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         targetOffset: targetOffset,
       );
       _jumpToOffsets(
-        horizontalOffset: targetOffset,
-        verticalOffset: verticalOffset,
+        horizontalOffset: _isVerticalTimeline
+            ? viewport.horizontalOffset
+            : targetOffset,
+        verticalOffset: _isVerticalTimeline ? targetOffset : verticalOffset,
         persist: true,
       );
       if (!_initialViewportApplied) {
@@ -1090,6 +1507,31 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       topInset: topInset,
       rowHeight: rowHeight,
       rowGap: rowGap,
+    );
+    final result = await showTaskEditorDialog(context, start: start, end: end);
+    if (result?.intent == TaskEditorIntent.save && result?.task != null) {
+      await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
+    }
+  }
+
+  Future<void> _createTaskVertical(
+    BuildContext context, {
+    required TimelineGeometry geometry,
+    required double tapDx,
+    required double tapDy,
+    required CalendarRepository repository,
+    required double verticalScale,
+    required double laneWidth,
+    required double laneGap,
+  }) async {
+    final start = geometry.snap(
+      geometry.dateTimeForOffset(math.max(0, tapDy) / verticalScale),
+    );
+    final end = start.add(_defaultDurationForMode(geometry.mode));
+    final lane = _laneForHorizontalOffset(
+      previewLeft: tapDx,
+      laneWidth: laneWidth,
+      laneGap: laneGap,
     );
     final result = await showTaskEditorDialog(context, start: start, end: end);
     if (result?.intent == TaskEditorIntent.save && result?.task != null) {
@@ -1257,19 +1699,33 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         )
         .toList();
-    final resolved = resolveTaskDropCandidate(
-      occurrence: session.occurrence,
-      previewLeft: session.previewLeft,
-      previewTop: session.previewTop,
-      width: session.width,
-      horizontalScale: horizontalScale,
-      geometry: geometry,
-      timelineWidth: timelineWidth,
-      topInset: topInset,
-      rowHeight: rowHeight,
-      rowGap: rowGap,
-      occupiedLanes: occupiedLanes,
-    );
+    final resolved = _isVerticalTimeline
+        ? resolveVerticalTaskDropCandidate(
+            occurrence: session.occurrence,
+            previewLeft: session.previewLeft,
+            previewTop: session.previewTop,
+            width: session.width,
+            height: session.height,
+            verticalScale: horizontalScale,
+            geometry: geometry,
+            timelineHeight: timelineWidth,
+            laneWidth: rowHeight,
+            laneGap: rowGap,
+            occupiedLanes: occupiedLanes,
+          )
+        : resolveTaskDropCandidate(
+            occurrence: session.occurrence,
+            previewLeft: session.previewLeft,
+            previewTop: session.previewTop,
+            width: session.width,
+            horizontalScale: horizontalScale,
+            geometry: geometry,
+            timelineWidth: timelineWidth,
+            topInset: topInset,
+            rowHeight: rowHeight,
+            rowGap: rowGap,
+            occupiedLanes: occupiedLanes,
+          );
     final effectiveLane = _resolveEffectiveDropLane(
       positionedOccurrences: effectivePositionedOccurrences,
       movingOccurrence: session.occurrence,
@@ -1309,6 +1765,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       left: resolved.left,
       top: resolved.top,
       width: resolved.width,
+      height: resolved.height,
       start: resolved.start,
       end: resolved.end,
       isValid: finalIsValid,
@@ -1622,9 +2079,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final nowDx = (_now.isAfter(geometry.start) && _now.isBefore(geometry.end))
         ? leading + geometry.positionOf(_now) * scale - bodyOffset
         : null;
-    final focusSignature = effectiveFocusDate == null
-        ? 'none'
-        : _formatLogDateTime(effectiveFocusDate);
+    final focusSignature = _formatLogDateTime(effectiveFocusDate);
     final anchorSignature = _formatLogDateTime(viewport.anchorDate);
     final signature = [
       phase,
@@ -1665,6 +2120,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return math.max(
       0,
       ((previewTop - topInset + rowHeight / 2) / laneExtent).floor(),
+    );
+  }
+
+  int _laneForHorizontalOffset({
+    required double previewLeft,
+    required double laneWidth,
+    required double laneGap,
+  }) {
+    final laneExtent = laneWidth + laneGap;
+    return math.max(
+      0,
+      ((previewLeft - _verticalLaneInset + laneWidth / 2) / laneExtent).floor(),
     );
   }
 }
@@ -2229,9 +2696,148 @@ class _TimelineGridPainter extends CustomPainter {
   }
 }
 
+class _VerticalHeaderPainter extends CustomPainter {
+  const _VerticalHeaderPainter({
+    required this.geometry,
+    required this.verticalScale,
+    required this.now,
+  });
+
+  final TimelineGeometry geometry;
+  final double verticalScale;
+  final DateTime now;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final primaryPaint = Paint()
+      ..color = AppTheme.border
+      ..strokeWidth = 1;
+    final secondaryPaint = Paint()
+      ..color = AppTheme.grid
+      ..strokeWidth = 1;
+    final textPainter = TextPainter(textDirection: TextDirection.ltr);
+
+    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
+
+    for (final segment in geometry.secondarySegments) {
+      final dy = geometry.positionOf(segment.start) * verticalScale;
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
+      textPainter.text = TextSpan(
+        text: segment.label,
+        style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
+      );
+      textPainter.layout(maxWidth: size.width - 20);
+      textPainter.paint(canvas, Offset(10, dy + 6));
+    }
+
+    for (final segment in geometry.primarySegments) {
+      final dy = geometry.positionOf(segment.start) * verticalScale;
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), primaryPaint);
+      textPainter.text = TextSpan(
+        text: segment.label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textPrimary,
+        ),
+      );
+      textPainter.layout(maxWidth: size.width - 20);
+      textPainter.paint(canvas, Offset(10, dy + 14));
+    }
+
+    if (now.isAfter(geometry.start) && now.isBefore(geometry.end)) {
+      final nowDy = geometry.positionOf(now) * verticalScale;
+      canvas.drawLine(
+        Offset(0, nowDy),
+        Offset(size.width, nowDy),
+        Paint()
+          ..color = AppTheme.accentRed
+          ..strokeWidth = 1,
+      );
+      canvas.drawCircle(
+        Offset(size.width - 8, nowDy),
+        4,
+        Paint()..color = AppTheme.accentRed,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VerticalHeaderPainter oldDelegate) {
+    return oldDelegate.geometry != geometry ||
+        oldDelegate.verticalScale != verticalScale ||
+        oldDelegate.now != now;
+  }
+}
+
+class _VerticalTimelineGridPainter extends CustomPainter {
+  const _VerticalTimelineGridPainter({
+    required this.geometry,
+    required this.laneCount,
+    required this.verticalScale,
+    required this.laneWidth,
+    required this.laneGap,
+    required this.laneInset,
+  });
+
+  final TimelineGeometry geometry;
+  final int laneCount;
+  final double verticalScale;
+  final double laneWidth;
+  final double laneGap;
+  final double laneInset;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
+
+    final primaryPaint = Paint()
+      ..color = AppTheme.border
+      ..strokeWidth = 1;
+    final secondaryPaint = Paint()
+      ..color = AppTheme.grid
+      ..strokeWidth = 1;
+    final lanePaint = Paint()
+      ..color = AppTheme.panelMuted
+      ..style = PaintingStyle.fill;
+
+    for (var lane = 0; lane < laneCount; lane++) {
+      final left = laneInset + lane * (laneWidth + laneGap);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, 0, laneWidth, size.height),
+          const Radius.circular(18),
+        ),
+        lanePaint,
+      );
+    }
+
+    for (final segment in geometry.secondarySegments) {
+      final dy = geometry.positionOf(segment.start) * verticalScale;
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
+    }
+
+    for (final segment in geometry.primarySegments) {
+      final dy = geometry.positionOf(segment.start) * verticalScale;
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), primaryPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VerticalTimelineGridPainter oldDelegate) {
+    return oldDelegate.geometry != geometry ||
+        oldDelegate.laneCount != laneCount ||
+        oldDelegate.verticalScale != verticalScale ||
+        oldDelegate.laneWidth != laneWidth ||
+        oldDelegate.laneGap != laneGap ||
+        oldDelegate.laneInset != laneInset;
+  }
+}
+
 class _TimelineTaskCard extends StatefulWidget {
   const _TimelineTaskCard({
     required this.occurrence,
+    required this.axis,
     required this.onTap,
     required this.onDelete,
     required this.onMoveStart,
@@ -2246,6 +2852,7 @@ class _TimelineTaskCard extends StatefulWidget {
   });
 
   final CalendarOccurrence occurrence;
+  final Axis axis;
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final VoidCallback onMoveStart;
@@ -2358,19 +2965,29 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
                   ),
                 ),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: widget.axis == Axis.horizontal
+                      ? Alignment.centerLeft
+                      : Alignment.topCenter,
                   child: _ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeStart,
-                    alignment: Alignment.centerLeft,
+                    alignment: widget.axis == Axis.horizontal
+                        ? Alignment.centerLeft
+                        : Alignment.topCenter,
+                    axis: widget.axis,
                   ),
                 ),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: widget.axis == Axis.horizontal
+                      ? Alignment.centerRight
+                      : Alignment.bottomCenter,
                   child: _ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeEnd,
-                    alignment: Alignment.centerRight,
+                    alignment: widget.axis == Axis.horizontal
+                        ? Alignment.centerRight
+                        : Alignment.bottomCenter,
+                    axis: widget.axis,
                   ),
                 ),
               ],
@@ -2480,11 +3097,13 @@ class _ResizeHandle extends StatefulWidget {
     required this.onDragStart,
     required this.onDrag,
     required this.alignment,
+    required this.axis,
   });
 
   final VoidCallback onDragStart;
   final ValueChanged<double> onDrag;
   final Alignment alignment;
+  final Axis axis;
 
   @override
   State<_ResizeHandle> createState() => _ResizeHandleState();
@@ -2496,20 +3115,44 @@ class _ResizeHandleState extends State<_ResizeHandle> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
+      cursor: widget.axis == Axis.horizontal
+          ? SystemMouseCursors.resizeColumn
+          : SystemMouseCursors.resizeRow,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onHorizontalDragStart: (_) {
-          _accumulated = 0;
-          widget.onDragStart();
-        },
-        onHorizontalDragUpdate: (details) {
-          _accumulated += details.delta.dx;
-          widget.onDrag(_accumulated);
-        },
-        onHorizontalDragEnd: (_) => _accumulated = 0,
+        onHorizontalDragStart: widget.axis == Axis.horizontal
+            ? (_) {
+                _accumulated = 0;
+                widget.onDragStart();
+              }
+            : null,
+        onHorizontalDragUpdate: widget.axis == Axis.horizontal
+            ? (details) {
+                _accumulated += details.delta.dx;
+                widget.onDrag(_accumulated);
+              }
+            : null,
+        onHorizontalDragEnd: widget.axis == Axis.horizontal
+            ? (_) => _accumulated = 0
+            : null,
+        onVerticalDragStart: widget.axis == Axis.vertical
+            ? (_) {
+                _accumulated = 0;
+                widget.onDragStart();
+              }
+            : null,
+        onVerticalDragUpdate: widget.axis == Axis.vertical
+            ? (details) {
+                _accumulated += details.delta.dy;
+                widget.onDrag(_accumulated);
+              }
+            : null,
+        onVerticalDragEnd: widget.axis == Axis.vertical
+            ? (_) => _accumulated = 0
+            : null,
         child: SizedBox(
-          width: 16,
+          width: widget.axis == Axis.horizontal ? 16 : double.infinity,
+          height: widget.axis == Axis.vertical ? 16 : double.infinity,
           child: Align(alignment: widget.alignment, child: const _ResizeGrip()),
         ),
       ),
@@ -2579,6 +3222,7 @@ class ResolvedTaskDropCandidate {
     required this.left,
     required this.top,
     required this.width,
+    required this.height,
     required this.start,
     required this.end,
     required this.isValid,
@@ -2589,6 +3233,7 @@ class ResolvedTaskDropCandidate {
   final double left;
   final double top;
   final double width;
+  final double height;
   final DateTime start;
   final DateTime end;
   final bool isValid;
@@ -2650,6 +3295,70 @@ ResolvedTaskDropCandidate resolveTaskDropCandidate({
     left: geometry.positionOf(candidateStart) * horizontalScale,
     top: candidateTop,
     width: width,
+    height: rowHeight,
+    start: candidateStart,
+    end: candidateEnd,
+    isValid: intersectsLoadedRange && !overlaps,
+    invalidReason: invalidReason,
+  );
+}
+
+@visibleForTesting
+ResolvedTaskDropCandidate resolveVerticalTaskDropCandidate({
+  required CalendarOccurrence occurrence,
+  required double previewLeft,
+  required double previewTop,
+  required double width,
+  required double height,
+  required double verticalScale,
+  required TimelineGeometry geometry,
+  required double timelineHeight,
+  required double laneWidth,
+  required double laneGap,
+  required List<OccupiedTaskLane> occupiedLanes,
+}) {
+  final laneExtent = laneWidth + laneGap;
+  final hoveredLane = math.max(
+    0,
+    ((previewLeft - _verticalLaneInset + laneWidth / 2) / laneExtent).floor(),
+  );
+  final candidateLeft = _verticalLaneInset + hoveredLane * laneExtent;
+  final maxTop = math.max(0.0, timelineHeight - height);
+  final top = previewTop.clamp(0.0, maxTop).toDouble();
+  final candidateStart = geometry.snap(
+    geometry.dateTimeForOffset(top / verticalScale),
+  );
+  final candidateEnd = candidateStart.add(occurrence.duration);
+  OccupiedTaskLane? collision;
+  final overlaps = occupiedLanes.any((item) {
+    if (item.lane != hoveredLane) {
+      return false;
+    }
+    final overlapped =
+        candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
+    if (overlapped) {
+      collision = item;
+    }
+    return overlapped;
+  });
+  final intersectsLoadedRange =
+      candidateEnd.isAfter(geometry.start) &&
+      candidateStart.isBefore(geometry.end);
+  final invalidReason = !intersectsLoadedRange
+      ? 'out-of-range visible=${geometry.start}..${geometry.end}'
+      : overlaps
+      ? 'overlap lane=$hoveredLane '
+            'with="${collision?.taskTitle ?? 'unknown'}" '
+            'instance=${collision?.instanceId ?? 'unknown'} '
+            'range=${collision?.start} -> ${collision?.end}'
+      : null;
+
+  return ResolvedTaskDropCandidate(
+    lane: hoveredLane,
+    left: candidateLeft,
+    top: geometry.positionOf(candidateStart) * verticalScale,
+    width: width,
+    height: height,
     start: candidateStart,
     end: candidateEnd,
     isValid: intersectsLoadedRange && !overlaps,
@@ -2723,6 +3432,7 @@ class _TaskDropCandidate {
     required this.left,
     required this.top,
     required this.width,
+    required this.height,
     required this.start,
     required this.end,
     required this.isValid,
@@ -2733,6 +3443,7 @@ class _TaskDropCandidate {
   final double left;
   final double top;
   final double width;
+  final double height;
   final DateTime start;
   final DateTime end;
   final bool isValid;
