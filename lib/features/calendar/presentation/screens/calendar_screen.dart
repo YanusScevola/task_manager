@@ -1725,63 +1725,11 @@ class _CalendarTopBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Text(
-                  'Zoom',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  selectedMode.label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 6,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              ),
-              child: Slider(
-                value: zoomLevel,
-                min: 0,
-                max: (CalendarViewMode.values.length - 1).toDouble(),
-                divisions: 480,
-                label: selectedMode.label,
-                onChanged: onZoomChanged,
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  Text(
-                    'Hours',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  Spacer(),
-                  Text(
-                    'Year',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+            _ViewModeScale(selectedMode: selectedMode),
+            _ViewModeSlider(
+              selectedMode: selectedMode,
+              zoomLevel: zoomLevel,
+              onChanged: onZoomChanged,
             ),
           ],
         ),
@@ -1827,67 +1775,11 @@ class _CalendarTopBar extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          const Text(
-                            'Zoom',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            selectedMode.label,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 6,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 8,
-                          ),
-                          overlayShape: const RoundSliderOverlayShape(
-                            overlayRadius: 14,
-                          ),
-                        ),
-                        child: Slider(
-                          value: zoomLevel,
-                          min: 0,
-                          max: (CalendarViewMode.values.length - 1).toDouble(),
-                          divisions: 480,
-                          label: selectedMode.label,
-                          onChanged: onZoomChanged,
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4),
-                        child: Row(
-                          children: [
-                            Text(
-                              'Hours',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                            Spacer(),
-                            Text(
-                              'Year',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
+                      _ViewModeScale(selectedMode: selectedMode),
+                      _ViewModeSlider(
+                        selectedMode: selectedMode,
+                        zoomLevel: zoomLevel,
+                        onChanged: onZoomChanged,
                       ),
                     ],
                   ),
@@ -1903,6 +1795,131 @@ class _CalendarTopBar extends StatelessWidget {
             children: [sliderCard, const SizedBox(width: 12), actionButtons],
           );
         },
+      ),
+    );
+  }
+}
+
+class _ViewModeSlider extends StatelessWidget {
+  const _ViewModeSlider({
+    required this.selectedMode,
+    required this.zoomLevel,
+    required this.onChanged,
+  });
+
+  final CalendarViewMode selectedMode;
+  final double zoomLevel;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 32,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 6,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            ),
+            child: Slider(
+              value: zoomLevel,
+              min: 0,
+              max: (CalendarViewMode.values.length - 1).toDouble(),
+              divisions: 480,
+              label: selectedMode.label,
+              onChanged: onChanged,
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (
+                      var index = 0;
+                      index < CalendarViewMode.values.length;
+                      index++
+                    )
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: const _ViewModeBoundaryMarker(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ViewModeScale extends StatelessWidget {
+  const _ViewModeScale({required this.selectedMode});
+
+  final CalendarViewMode selectedMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16),
+      child: _ViewModeScaleLabels(selectedMode: selectedMode),
+    );
+  }
+}
+
+class _ViewModeScaleLabels extends StatelessWidget {
+  const _ViewModeScaleLabels({required this.selectedMode});
+
+  final CalendarViewMode selectedMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final mode in CalendarViewMode.values)
+          Expanded(
+            child: Text(
+              mode.label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: mode == selectedMode
+                    ? AppTheme.textPrimary
+                    : AppTheme.textSecondary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ViewModeBoundaryMarker extends StatelessWidget {
+  const _ViewModeBoundaryMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    final sliderTheme = SliderTheme.of(context);
+    final markerColor =
+        sliderTheme.inactiveTrackColor ??
+        sliderTheme.activeTrackColor ??
+        AppTheme.border.withValues(alpha: 0.95);
+
+    return Container(
+      width: 2,
+      height: 16,
+      decoration: BoxDecoration(
+        color: markerColor,
+        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

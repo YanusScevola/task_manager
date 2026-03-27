@@ -41,7 +41,11 @@ void main() {
     expect(find.text('Task timeline planner'), findsNothing);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
+    expect(find.text('Day'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
+    expect(find.text('Month'), findsOneWidget);
+    expect(find.text('Year'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 
   test('resolveTaskDropCandidate accepts a free lower lane', () {
@@ -91,44 +95,49 @@ void main() {
     expect(candidate.end, start.add(const Duration(hours: 3)));
   });
 
-  test('resolveTaskDropCandidate stays valid for a long hours task that only partially fits the loaded range', () {
-    final start = _todayAtHour(10);
-    final task = _buildTask(
-      id: '1',
-      title: 'Long planning block',
-      start: start,
-      duration: const Duration(hours: 60),
-    );
-    final occurrence = CalendarOccurrence(
-      instanceId: task.id,
-      task: task,
-      start: task.startDateTime,
-      end: task.endDateTime,
-      isRecurringInstance: false,
-    );
-    final geometry = TimelineGeometry.fromAnchor(
-      CalendarViewMode.hours,
-      start,
-      bufferedPageCount: timelineInteractiveBufferedPageCount,
-    );
+  test(
+    'resolveTaskDropCandidate stays valid for a long hours task that only partially fits the loaded range',
+    () {
+      final start = _todayAtHour(10);
+      final task = _buildTask(
+        id: '1',
+        title: 'Long planning block',
+        start: start,
+        duration: const Duration(hours: 60),
+      );
+      final occurrence = CalendarOccurrence(
+        instanceId: task.id,
+        task: task,
+        start: task.startDateTime,
+        end: task.endDateTime,
+        isRecurringInstance: false,
+      );
+      final geometry = TimelineGeometry.fromAnchor(
+        CalendarViewMode.hours,
+        start,
+        bufferedPageCount: timelineInteractiveBufferedPageCount,
+      );
 
-    final candidate = resolveTaskDropCandidate(
-      occurrence: occurrence,
-      previewLeft: geometry.positionOf(start.add(const Duration(minutes: 15))),
-      previewTop: 16,
-      width: geometry.minimumWidthForDuration(task.duration),
-      horizontalScale: 1,
-      geometry: geometry,
-      timelineWidth: geometry.width,
-      topInset: 16,
-      rowHeight: 66,
-      rowGap: 12,
-      occupiedLanes: const [],
-    );
+      final candidate = resolveTaskDropCandidate(
+        occurrence: occurrence,
+        previewLeft: geometry.positionOf(
+          start.add(const Duration(minutes: 15)),
+        ),
+        previewTop: 16,
+        width: geometry.minimumWidthForDuration(task.duration),
+        horizontalScale: 1,
+        geometry: geometry,
+        timelineWidth: geometry.width,
+        topInset: 16,
+        rowHeight: 66,
+        rowGap: 12,
+        occupiedLanes: const [],
+      );
 
-    expect(candidate.isValid, isTrue);
-    expect(candidate.invalidReason, isNull);
-  });
+      expect(candidate.isValid, isTrue);
+      expect(candidate.invalidReason, isNull);
+    },
+  );
 
   test('resize sensitivity matches week for month and year', () {
     expect(resizeDragSensitivityForMode(CalendarViewMode.hours), 1);
@@ -159,7 +168,9 @@ void main() {
     );
   });
 
-  testWidgets('dropping task on an occupied lane does not save', (tester) async {
+  testWidgets('dropping task on an occupied lane does not save', (
+    tester,
+  ) async {
     final repository = _FakeCalendarRepository(
       tasks: [
         _buildTask(
@@ -195,7 +206,9 @@ void main() {
     expect(repository.savedTasks, isEmpty);
   });
 
-  testWidgets('dropping task to another lane saves lane change', (tester) async {
+  testWidgets('dropping task to another lane saves lane change', (
+    tester,
+  ) async {
     final repository = _FakeCalendarRepository(
       tasks: [
         _buildTask(
@@ -223,8 +236,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(repository.savedTasks, hasLength(1));
-    expect(repository.savedTasks.single.startDateTime, repository.initialTasks.first.startDateTime);
-    expect(repository.savedTasks.single.endDateTime, repository.initialTasks.first.endDateTime);
+    expect(
+      repository.savedTasks.single.startDateTime,
+      repository.initialTasks.first.startDateTime,
+    );
+    expect(
+      repository.savedTasks.single.endDateTime,
+      repository.initialTasks.first.endDateTime,
+    );
     expect(repository.savedTasks.single.laneIndex, 1);
   });
 
@@ -487,7 +506,8 @@ class _FakeCalendarRepository implements CalendarRepository {
   @override
   Stream<List<CalendarTask>> watchTasks() {
     return (() async* {
-      yield [..._tasks]..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
+      yield [..._tasks]
+        ..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
       yield* _tasksController.stream;
     })();
   }
