@@ -1188,25 +1188,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: ScrollConfiguration(
                   behavior: scrollBehavior,
                   child: Scrollbar(
-                    controller: _bodyHorizontalController,
+                    controller: _bodyVerticalController,
+                    scrollbarOrientation: ScrollbarOrientation.right,
                     notificationPredicate: (notification) =>
-                        notification.metrics.axis == Axis.horizontal,
+                        notification.metrics.axis == Axis.vertical,
                     thumbVisibility: _initialViewportApplied,
-                    child: SingleChildScrollView(
-                      key: _bodyHorizontalScrollKey,
+                    child: Scrollbar(
                       controller: _bodyHorizontalController,
-                      scrollDirection: Axis.horizontal,
-                      physics: scrollPhysics,
-                      child: SizedBox(
-                        width: math.max(
-                          constraints.maxWidth - _verticalHeaderWidth - 12,
-                          lanesWidth,
-                        ),
-                        child: Scrollbar(
-                          controller: _bodyVerticalController,
-                          notificationPredicate: (notification) =>
-                              notification.metrics.axis == Axis.vertical,
-                          thumbVisibility: _initialViewportApplied,
+                      notificationPredicate: (notification) =>
+                          notification.metrics.axis == Axis.horizontal,
+                      thumbVisibility: _initialViewportApplied,
+                      child: SingleChildScrollView(
+                        key: _bodyHorizontalScrollKey,
+                        controller: _bodyHorizontalController,
+                        scrollDirection: Axis.horizontal,
+                        physics: scrollPhysics,
+                        child: SizedBox(
+                          width: math.max(
+                            constraints.maxWidth - _verticalHeaderWidth - 12,
+                            lanesWidth,
+                          ),
                           child: SingleChildScrollView(
                             key: _bodyVerticalScrollKey,
                             controller: _bodyVerticalController,
@@ -2208,6 +2209,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   ScrollBehavior _timelineScrollBehavior({required bool scrollEnabled}) {
     return const MaterialScrollBehavior().copyWith(
+      scrollbars: false,
       dragDevices: scrollEnabled
           ? PointerDeviceKind.values.toSet()
           : const <PointerDeviceKind>{},
