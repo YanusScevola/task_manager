@@ -59,6 +59,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   CalendarOccurrence? _activeResizeOccurrence;
   TaskDragSession? _activeTaskDrag;
   TaskDropCandidate? _activeTaskDropCandidate;
+  TaskDropCandidate? _activeCreatePreview;
   final Map<String, int> _resolvedLanesByInstance = {};
   List<PositionedOccurrence> _latestVisiblePositioned = const [];
   double _latestHorizontalScale = 1;
@@ -820,6 +821,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   height: contentHeight,
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
+                                    onTapDown: (details) {
+                                      _showCreatePreview(
+                                        geometry: geometry,
+                                        tapDx: details.localPosition.dx,
+                                        tapDy: details.localPosition.dy,
+                                        horizontalScale: horizontalScale,
+                                        topInset: topInset,
+                                        rowHeight: effectiveRowHeight,
+                                        rowGap: _rowGap,
+                                      );
+                                    },
+                                    onTapCancel: _clearCreatePreview,
                                     onTapUp: (details) {
                                       _createTask(
                                         context,
@@ -872,6 +885,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     color: candidate.isValid
                                                         ? AppTheme.accentBlue
                                                         : AppTheme.accentRed,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        if (_activeCreatePreview
+                                            case final createPreview?
+                                            when _activeTaskDrag == null)
+                                          Positioned(
+                                            left: createPreview.left,
+                                            top: createPreview.top,
+                                            width: createPreview.width,
+                                            height: createPreview.height,
+                                            child: IgnorePointer(
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: AppTheme.accentBlue
+                                                      .withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(18),
+                                                  border: Border.all(
+                                                    color: AppTheme.accentBlue,
                                                   ),
                                                 ),
                                               ),
@@ -1215,6 +1250,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               height: timelineHeight,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
+                                onTapDown: (details) {
+                                  _showCreatePreviewVertical(
+                                    geometry: geometry,
+                                    tapDx: details.localPosition.dx,
+                                    tapDy: details.localPosition.dy,
+                                    verticalScale: verticalScale,
+                                    laneWidth: _verticalLaneWidth,
+                                    laneGap: _verticalLaneGap,
+                                  );
+                                },
+                                onTapCancel: _clearCreatePreview,
                                 onTapUp: (details) {
                                   _createTaskVertical(
                                     context,
@@ -1264,6 +1310,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                 color: candidate.isValid
                                                     ? AppTheme.accentBlue
                                                     : AppTheme.accentRed,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (_activeCreatePreview
+                                        case final createPreview?
+                                        when _activeTaskDrag == null)
+                                      Positioned(
+                                        left: createPreview.left,
+                                        top: createPreview.top,
+                                        width: createPreview.width,
+                                        height: createPreview.height,
+                                        child: IgnorePointer(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: AppTheme.accentBlue
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                              border: Border.all(
+                                                color: AppTheme.accentBlue,
                                               ),
                                             ),
                                           ),
@@ -1520,6 +1588,87 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     });
   }
 
+  void _showCreatePreview({
+    required TimelineGeometry geometry,
+    required double tapDx,
+    required double tapDy,
+    required double horizontalScale,
+    required double topInset,
+    required double rowHeight,
+    required double rowGap,
+  }) {
+    final start = geometry.snap(
+      geometry.dateTimeForOffset(tapDx / horizontalScale),
+    );
+    final previewDuration = geometry.slot;
+    final lane = _laneForVerticalOffset(
+      previewTop: tapDy,
+      topInset: topInset,
+      rowHeight: rowHeight,
+      rowGap: rowGap,
+    );
+    final previewLeft = geometry.positionOf(start) * horizontalScale;
+    final previewWidth =
+        math.max(previewDuration.inMinutes * geometry.pixelsPerMinute, 1) *
+        horizontalScale;
+    setState(() {
+      _activeCreatePreview = TaskDropCandidate(
+        lane: lane,
+        left: previewLeft,
+        top: topInset + lane * (rowHeight + rowGap),
+        width: previewWidth,
+        height: rowHeight,
+        start: start,
+        end: start.add(previewDuration),
+        isValid: true,
+      );
+    });
+  }
+
+  void _showCreatePreviewVertical({
+    required TimelineGeometry geometry,
+    required double tapDx,
+    required double tapDy,
+    required double verticalScale,
+    required double laneWidth,
+    required double laneGap,
+  }) {
+    final start = geometry.snap(
+      geometry.dateTimeForOffset(math.max(0, tapDy) / verticalScale),
+    );
+    final previewDuration = geometry.slot;
+    final lane = _laneForHorizontalOffset(
+      previewLeft: tapDx,
+      laneWidth: laneWidth,
+      laneGap: laneGap,
+    );
+    final previewTop = geometry.positionOf(start) * verticalScale;
+    final previewHeight =
+        math.max(previewDuration.inMinutes * geometry.pixelsPerMinute, 1) *
+        verticalScale;
+    setState(() {
+      _activeCreatePreview = TaskDropCandidate(
+        lane: lane,
+        left: _verticalLaneInset + lane * (laneWidth + laneGap),
+        top: previewTop,
+        width: laneWidth,
+        height: previewHeight,
+        start: start,
+        end: start.add(previewDuration),
+        isValid: true,
+      );
+    });
+  }
+
+  void _clearCreatePreview() {
+    if (_activeCreatePreview == null) {
+      return;
+    }
+    setState(() {
+      _activeCreatePreview = null;
+    });
+  }
+
   Future<void> _createTask(
     BuildContext context, {
     required TimelineGeometry geometry,
@@ -1541,9 +1690,30 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       rowHeight: rowHeight,
       rowGap: rowGap,
     );
-    final result = await showTaskEditorDialog(context, start: start, end: end);
-    if (result?.intent == TaskEditorIntent.save && result?.task != null) {
-      await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
+    _showCreatePreview(
+      geometry: geometry,
+      tapDx: tapDx,
+      tapDy: tapDy,
+      horizontalScale: horizontalScale,
+      topInset: topInset,
+      rowHeight: rowHeight,
+      rowGap: rowGap,
+    );
+    try {
+      final result = await showTaskEditorDialog(
+        context,
+        start: start,
+        end: end,
+      );
+      if (result?.intent == TaskEditorIntent.save && result?.task != null) {
+        await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
+      }
+    } finally {
+      if (mounted && _activeCreatePreview != null) {
+        setState(() {
+          _activeCreatePreview = null;
+        });
+      }
     }
   }
 
@@ -1566,9 +1736,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       laneWidth: laneWidth,
       laneGap: laneGap,
     );
-    final result = await showTaskEditorDialog(context, start: start, end: end);
-    if (result?.intent == TaskEditorIntent.save && result?.task != null) {
-      await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
+    _showCreatePreviewVertical(
+      geometry: geometry,
+      tapDx: tapDx,
+      tapDy: tapDy,
+      verticalScale: verticalScale,
+      laneWidth: laneWidth,
+      laneGap: laneGap,
+    );
+    try {
+      final result = await showTaskEditorDialog(
+        context,
+        start: start,
+        end: end,
+      );
+      if (result?.intent == TaskEditorIntent.save && result?.task != null) {
+        await repository.saveTask(result!.task!.copyWith(laneIndex: lane));
+      }
+    } finally {
+      if (mounted && _activeCreatePreview != null) {
+        setState(() {
+          _activeCreatePreview = null;
+        });
+      }
     }
   }
 
