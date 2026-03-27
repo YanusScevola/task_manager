@@ -17,6 +17,8 @@ class TimelineTaskCard extends StatefulWidget {
     required this.onResizeBegin,
     required this.onResizeStart,
     required this.onResizeEnd,
+    required this.onResizeFinish,
+    required this.onResizeCancel,
     this.isPreview = false,
     this.isDragging = false,
   });
@@ -32,6 +34,8 @@ class TimelineTaskCard extends StatefulWidget {
   final VoidCallback onResizeBegin;
   final ValueChanged<double> onResizeStart;
   final ValueChanged<double> onResizeEnd;
+  final VoidCallback onResizeFinish;
+  final VoidCallback onResizeCancel;
   final bool isPreview;
   final bool isDragging;
 
@@ -141,6 +145,8 @@ class _TimelineTaskCardState extends State<TimelineTaskCard> {
                   child: ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeStart,
+                    onDragEnd: widget.onResizeFinish,
+                    onDragCancel: widget.onResizeCancel,
                     alignment: widget.axis == Axis.horizontal
                         ? Alignment.centerLeft
                         : Alignment.topCenter,
@@ -154,6 +160,8 @@ class _TimelineTaskCardState extends State<TimelineTaskCard> {
                   child: ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeEnd,
+                    onDragEnd: widget.onResizeFinish,
+                    onDragCancel: widget.onResizeCancel,
                     alignment: widget.axis == Axis.horizontal
                         ? Alignment.centerRight
                         : Alignment.bottomCenter,
@@ -267,12 +275,16 @@ class ResizeHandle extends StatefulWidget {
     super.key,
     required this.onDragStart,
     required this.onDrag,
+    required this.onDragEnd,
+    required this.onDragCancel,
     required this.alignment,
     required this.axis,
   });
 
   final VoidCallback onDragStart;
   final ValueChanged<double> onDrag;
+  final VoidCallback onDragEnd;
+  final VoidCallback onDragCancel;
   final Alignment alignment;
   final Axis axis;
 
@@ -304,7 +316,16 @@ class _ResizeHandleState extends State<ResizeHandle> {
               }
             : null,
         onHorizontalDragEnd: widget.axis == Axis.horizontal
-            ? (_) => _accumulated = 0
+            ? (_) {
+                widget.onDragEnd();
+                _accumulated = 0;
+              }
+            : null,
+        onHorizontalDragCancel: widget.axis == Axis.horizontal
+            ? () {
+                widget.onDragCancel();
+                _accumulated = 0;
+              }
             : null,
         onVerticalDragStart: widget.axis == Axis.vertical
             ? (_) {
@@ -319,7 +340,16 @@ class _ResizeHandleState extends State<ResizeHandle> {
               }
             : null,
         onVerticalDragEnd: widget.axis == Axis.vertical
-            ? (_) => _accumulated = 0
+            ? (_) {
+                widget.onDragEnd();
+                _accumulated = 0;
+              }
+            : null,
+        onVerticalDragCancel: widget.axis == Axis.vertical
+            ? () {
+                widget.onDragCancel();
+                _accumulated = 0;
+              }
             : null,
         child: SizedBox(
           width: widget.axis == Axis.horizontal ? 16 : double.infinity,

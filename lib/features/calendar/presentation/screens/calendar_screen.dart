@@ -56,6 +56,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _now = DateTime.now();
   Timer? _nowTimer;
   CalendarOccurrence? _activeResizeOccurrence;
+  CalendarOccurrence? _activeResizePreviewOccurrence;
   TaskDragSession? _activeTaskDrag;
   TaskDropCandidate? _activeTaskDropCandidate;
   TaskDropCandidate? _activeCreatePreview;
@@ -884,50 +885,64 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             ),
                                           ),
                                         ...visiblePositioned.map((item) {
+                                          final displayedItem =
+                                              _displayOccurrence(
+                                                item,
+                                                geometry,
+                                              );
                                           final left =
-                                              item.left * horizontalScale;
+                                              displayedItem.left *
+                                              horizontalScale;
                                           return Positioned(
                                             left: left,
                                             top:
                                                 topInset +
-                                                item.lane *
+                                                displayedItem.lane *
                                                     (effectiveRowHeight +
                                                         _rowGap),
                                             width: math.min(
-                                              item.width * horizontalScale,
+                                              displayedItem.width *
+                                                  horizontalScale,
                                               timelineWidth - left,
                                             ),
                                             height: effectiveRowHeight,
                                             child: TimelineTaskCard(
                                               key: ValueKey(
-                                                'h-${item.occurrence.instanceId}',
+                                                'h-${displayedItem.occurrence.instanceId}',
                                               ),
-                                              occurrence: item.occurrence,
+                                              occurrence:
+                                                  displayedItem.occurrence,
                                               axis: Axis.horizontal,
                                               isDragging:
                                                   _activeTaskDrag
                                                       ?.occurrence
                                                       .instanceId ==
-                                                  item.occurrence.instanceId,
+                                                  displayedItem
+                                                      .occurrence
+                                                      .instanceId,
                                               onTap: () => _editTask(
                                                 context,
-                                                occurrence: item.occurrence,
+                                                occurrence:
+                                                    displayedItem.occurrence,
                                                 repository: repository,
                                               ),
                                               onDelete: () =>
                                                   repository.deleteTask(
-                                                    item.occurrence.task,
+                                                    displayedItem
+                                                        .occurrence
+                                                        .task,
                                                   ),
                                               onMoveStart: () => _startOccurrenceDrag(
-                                                item,
+                                                displayedItem,
                                                 left: left,
                                                 top:
                                                     topInset +
-                                                    item.lane *
+                                                    displayedItem.lane *
                                                         (effectiveRowHeight +
                                                             _rowGap),
                                                 width: math.min(
-                                                  item.width * horizontalScale,
+                                                  displayedItem.width *
+                                                      horizontalScale,
                                                   timelineWidth - left,
                                                 ),
                                                 height: effectiveRowHeight,
@@ -945,7 +960,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                               candidate
                                                                   .occurrence
                                                                   .instanceId !=
-                                                              item
+                                                              displayedItem
                                                                   .occurrence
                                                                   .instanceId,
                                                         )
@@ -982,18 +997,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                   ),
                                               onMoveCancel:
                                                   _cancelOccurrenceDrag,
-                                              onResizeBegin: () {
-                                                _cancelOccurrenceDrag();
-                                                _activeResizeOccurrence =
-                                                    item.occurrence;
-                                              },
+                                              onResizeBegin: () =>
+                                                  _beginOccurrenceResize(
+                                                    item.occurrence,
+                                                  ),
                                               onResizeStart: (dx) =>
                                                   _resizeOccurrence(
                                                     _activeResizeOccurrence ??
-                                                        item.occurrence,
+                                                        displayedItem
+                                                            .occurrence,
                                                     geometry,
                                                     dx,
-                                                    repository,
                                                     resizeStart: true,
                                                     horizontalScale:
                                                         horizontalScale,
@@ -1001,14 +1015,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               onResizeEnd: (dx) =>
                                                   _resizeOccurrence(
                                                     _activeResizeOccurrence ??
-                                                        item.occurrence,
+                                                        displayedItem
+                                                            .occurrence,
                                                     geometry,
                                                     dx,
-                                                    repository,
                                                     resizeStart: false,
                                                     horizontalScale:
                                                         horizontalScale,
                                                   ),
+                                              onResizeFinish: () =>
+                                                  _commitOccurrenceResize(
+                                                    repository,
+                                                  ),
+                                              onResizeCancel:
+                                                  _cancelOccurrenceResize,
                                             ),
                                           );
                                         }),
@@ -1039,6 +1059,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                   onResizeBegin: () {},
                                                   onResizeStart: (_) {},
                                                   onResizeEnd: (_) {},
+                                                  onResizeFinish: () {},
+                                                  onResizeCancel: () {},
                                                 ),
                                               ),
                                             ),
@@ -1329,23 +1351,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                         ),
                                       ),
                                     ...visiblePositioned.map((item) {
-                                      final top = item.left * verticalScale;
+                                      final effectiveOccurrence =
+                                          _activeResizePreviewOccurrence
+                                                  ?.instanceId ==
+                                              item.occurrence.instanceId
+                                          ? _activeResizePreviewOccurrence!
+                                          : item.occurrence;
+                                      final top =
+                                          geometry.positionOf(
+                                            effectiveOccurrence.start,
+                                          ) *
+                                          verticalScale;
                                       final left =
                                           _verticalLaneInset +
                                           item.lane * laneExtent;
+                                      final height = math.max(
+                                        effectiveOccurrence.duration.inMinutes *
+                                            geometry.pixelsPerMinute *
+                                            verticalScale,
+                                        44.0,
+                                      );
                                       return Positioned(
                                         left: left,
                                         top: top,
                                         width: _verticalLaneWidth,
-                                        height: math.max(
-                                          item.width * verticalScale,
-                                          44,
-                                        ),
+                                        height: height,
                                         child: TimelineTaskCard(
                                           key: ValueKey(
                                             'v-${item.occurrence.instanceId}',
                                           ),
-                                          occurrence: item.occurrence,
+                                          occurrence: effectiveOccurrence,
                                           axis: Axis.vertical,
                                           isDragging:
                                               _activeTaskDrag
@@ -1366,10 +1401,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                 left: left,
                                                 top: top,
                                                 width: _verticalLaneWidth,
-                                                height: math.max(
-                                                  item.width * verticalScale,
-                                                  44,
-                                                ),
+                                                height: height,
                                                 geometry: geometry,
                                                 horizontalScale: verticalScale,
                                                 timelineWidth: timelineHeight,
@@ -1414,18 +1446,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                           onMoveEnd: () =>
                                               _finishOccurrenceDrag(repository),
                                           onMoveCancel: _cancelOccurrenceDrag,
-                                          onResizeBegin: () {
-                                            _cancelOccurrenceDrag();
-                                            _activeResizeOccurrence =
-                                                item.occurrence;
-                                          },
+                                          onResizeBegin: () =>
+                                              _beginOccurrenceResize(
+                                                item.occurrence,
+                                              ),
                                           onResizeStart: (delta) =>
                                               _resizeOccurrence(
                                                 _activeResizeOccurrence ??
                                                     item.occurrence,
                                                 geometry,
                                                 delta,
-                                                repository,
                                                 resizeStart: true,
                                                 horizontalScale: verticalScale,
                                               ),
@@ -1435,10 +1465,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                     item.occurrence,
                                                 geometry,
                                                 delta,
-                                                repository,
                                                 resizeStart: false,
                                                 horizontalScale: verticalScale,
                                               ),
+                                          onResizeFinish: () =>
+                                              _commitOccurrenceResize(
+                                                repository,
+                                              ),
+                                          onResizeCancel:
+                                              _cancelOccurrenceResize,
                                         ),
                                       );
                                     }),
@@ -1469,6 +1504,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               onResizeBegin: () {},
                                               onResizeStart: (_) {},
                                               onResizeEnd: (_) {},
+                                              onResizeFinish: () {},
+                                              onResizeCancel: () {},
                                             ),
                                           ),
                                         ),
@@ -1904,6 +1941,48 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     });
   }
 
+  void _beginOccurrenceResize(CalendarOccurrence occurrence) {
+    _cancelOccurrenceDrag();
+    setState(() {
+      _activeResizeOccurrence = occurrence;
+      _activeResizePreviewOccurrence = occurrence;
+    });
+  }
+
+  Future<void> _commitOccurrenceResize(CalendarRepository repository) async {
+    final original = _activeResizeOccurrence;
+    final preview = _activeResizePreviewOccurrence;
+    _activeResizeOccurrence = null;
+    _activeResizePreviewOccurrence = null;
+    if (mounted) {
+      setState(() {});
+    }
+    if (original == null || preview == null) {
+      return;
+    }
+    if (original.start == preview.start && original.end == preview.end) {
+      return;
+    }
+    await repository.saveTask(
+      original.task.copyWith(
+        startDateTime: preview.start,
+        endDateTime: preview.end,
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  void _cancelOccurrenceResize() {
+    if (_activeResizeOccurrence == null &&
+        _activeResizePreviewOccurrence == null) {
+      return;
+    }
+    setState(() {
+      _activeResizeOccurrence = null;
+      _activeResizePreviewOccurrence = null;
+    });
+  }
+
   TaskDropCandidate _buildTaskDropCandidate(
     TaskDragSession session, {
     required double horizontalScale,
@@ -2070,20 +2149,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Future<void> _resizeOccurrence(
     CalendarOccurrence occurrence,
     TimelineGeometry geometry,
-    double dx,
-    CalendarRepository repository, {
+    double dx, {
     required bool resizeStart,
     required double horizontalScale,
   }) async {
+    final baseOccurrence = _activeResizeOccurrence ?? occurrence;
     final delta = geometry.deltaForPixels(
       dx / horizontalScale / resizeDragSensitivityForMode(geometry.mode),
     );
-    DateTime nextStart = occurrence.start;
-    DateTime nextEnd = occurrence.end;
+    DateTime nextStart = baseOccurrence.start;
+    DateTime nextEnd = baseOccurrence.end;
     if (resizeStart) {
       nextStart = snapResizeDateTime(
         geometry: geometry,
-        dateTime: occurrence.start.add(delta),
+        dateTime: baseOccurrence.start.add(delta),
       );
       if (!nextStart.isBefore(nextEnd)) {
         nextStart = minimumResizeStart(nextEnd, geometry.mode);
@@ -2091,19 +2170,38 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     } else {
       nextEnd = snapResizeDateTime(
         geometry: geometry,
-        dateTime: occurrence.end.add(delta),
+        dateTime: baseOccurrence.end.add(delta),
       );
       if (!nextEnd.isAfter(nextStart)) {
         nextEnd = minimumResizeEnd(nextStart, geometry.mode);
       }
     }
-    await repository.saveTask(
-      occurrence.task.copyWith(
-        startDateTime: nextStart,
-        endDateTime: nextEnd,
-        updatedAt: DateTime.now(),
-      ),
+    setState(() {
+      _activeResizePreviewOccurrence = baseOccurrence.copyWith(
+        start: nextStart,
+        end: nextEnd,
+        task: baseOccurrence.task.copyWith(
+          startDateTime: nextStart,
+          endDateTime: nextEnd,
+        ),
+      );
+    });
+  }
+
+  PositionedOccurrence _displayOccurrence(
+    PositionedOccurrence item,
+    TimelineGeometry geometry,
+  ) {
+    final preview = _activeResizePreviewOccurrence;
+    if (preview == null || preview.instanceId != item.occurrence.instanceId) {
+      return item;
+    }
+    final left = geometry.positionOf(preview.start);
+    final width = math.max(
+      preview.duration.inMinutes * geometry.pixelsPerMinute,
+      1.0,
     );
+    return item.copyWith(occurrence: preview, left: left, width: width);
   }
 
   Duration _defaultDurationForMode(CalendarViewMode mode) {
