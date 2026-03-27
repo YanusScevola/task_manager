@@ -58,10 +58,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   double _latestTimelineWidth = 0;
   double _latestLeadingInset = 0;
   double _timelineViewportWidth = 0;
-  String? _lastLayoutLogSignature;
-  String? _lastDropCandidateLogSignature;
-  String? _lastZoomBuildLogSignature;
-  String? _lastZoomFlowLogSignature;
+  String? _lastViewportDebugSignature;
+  String? _lastZoomDebugSignature;
 
   @override
   void initState() {
@@ -141,10 +139,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _maybeRepaginate();
   }
 
-  void _persistViewportOffsets() {
+  void _persistViewportOffsets({DateTime? focusDate}) {
+    final resolvedFocusDate = focusDate ?? _currentViewportFocusDate();
     ref
         .read(calendarControllerProvider.notifier)
         .updateScrollOffsets(
+          focusDate: resolvedFocusDate,
           horizontalOffset: _bodyHorizontalController.hasClients
               ? _bodyHorizontalController.offset
               : null,
@@ -152,6 +152,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ? _bodyVerticalController.offset
               : null,
         );
+    _logViewportDebug(
+      phase: 'persist',
+      geometry: _latestGeometry,
+      focusDate: resolvedFocusDate,
+    );
+  }
+
+  DateTime? _currentViewportFocusDate() {
+    final geometry = _latestGeometry;
+    if (geometry == null || !_bodyHorizontalController.hasClients) {
+      return null;
+    }
+    final metrics = _resolveHorizontalMetrics(geometry);
+    if (metrics == null || metrics.scale <= 0) {
+      return null;
+    }
+    final viewportDimension =
+        _bodyHorizontalController.position.viewportDimension;
+    if (viewportDimension <= 0) {
+      return null;
+    }
+    final centerOffset =
+        _bodyHorizontalController.offset + viewportDimension / 2;
+    final contentCenterOffset = (centerOffset - metrics.leading).clamp(
+      0.0,
+      metrics.timelineWidth,
+    );
+    return geometry.dateTimeForOffset(
+      contentCenterOffset / metrics.scale,
+    );
   }
 
   ({double leading, double trailing}) _timelineHorizontalInsets(
@@ -161,9 +191,35 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return (leading: 0, trailing: 0);
   }
 
+  ({double scale, double leading, double timelineWidth})?
+      _resolveHorizontalMetrics(TimelineGeometry geometry) {
+    if (_timelineViewportWidth <= 0) {
+      return null;
+    }
+    final zoomLevel = ref.read(calendarControllerProvider).viewport.zoomLevel;
+    final scale = _timelineHorizontalScale(
+      geometry,
+      _timelineViewportWidth,
+      zoomLevel,
+    );
+    if (scale <= 0) {
+      return null;
+    }
+    final insets = _timelineHorizontalInsets(geometry, scale);
+    return (
+      scale: scale,
+      leading: insets.leading,
+      timelineWidth: geometry.width * scale,
+    );
+  }
+
   void _maybeRepaginate() {
     final geometry = _latestGeometry;
     if (geometry == null || !_bodyHorizontalController.hasClients) {
+      return;
+    }
+    final metrics = _resolveHorizontalMetrics(geometry);
+    if (metrics == null || metrics.scale <= 0) {
       return;
     }
     final position = _bodyHorizontalController.position;
@@ -191,9 +247,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ? currentOffset
         : currentOffset + viewportDimension;
     final edgeDate = geometry.dateTimeForOffset(
-      edgeOffset / _latestHorizontalScale,
+      edgeOffset / metrics.scale,
     );
-    final oldEdgePixel = geometry.positionOf(edgeDate) * _latestHorizontalScale;
+    final oldEdgePixel = geometry.positionOf(edgeDate) * metrics.scale;
 
     final update = ref
         .read(calendarControllerProvider.notifier)
@@ -284,53 +340,48 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _handleZoomLevelChanged(double zoomLevel) {
     final geometry = _latestGeometry;
     if (geometry == null || !_bodyHorizontalController.hasClients) {
-      if (kDebugMode) {
-        debugPrint(
-          '[calendar.zoom.skip] requested=${_formatLogDouble(zoomLevel, 3)} '
-          'reason=${geometry == null ? 'no-geometry' : 'no-horizontal-clients'}',
-        );
-      }
+      ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
+      return;
+    }
+    final metrics = _resolveHorizontalMetrics(geometry);
+    if (metrics == null || metrics.scale <= 0) {
       ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
       return;
     }
     final viewportDimension =
         _bodyHorizontalController.position.viewportDimension;
     if (viewportDimension <= 0) {
-      if (kDebugMode) {
-        debugPrint(
-          '[calendar.zoom.skip] requested=${_formatLogDouble(zoomLevel, 3)} '
-          'reason=zero-viewport',
-        );
-      }
       ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
       return;
     }
     final centerOffset =
         _bodyHorizontalController.offset + viewportDimension / 2;
-    final contentCenterOffset = (centerOffset - _latestLeadingInset).clamp(
+    final contentCenterOffset = (centerOffset - metrics.leading).clamp(
       0.0,
-      _latestTimelineWidth,
+      metrics.timelineWidth,
     );
     final centerDate = geometry.dateTimeForOffset(
-      contentCenterOffset / _latestHorizontalScale,
+      contentCenterOffset / metrics.scale,
     );
     final currentBodyOffset = _bodyHorizontalController.offset;
     final currentHeaderOffset = _headerScrollController.hasClients
         ? _headerScrollController.offset
         : 0.0;
-    _logZoomFlow(
-      phase: 'input',
+    _logZoomDebug(
+      phase: 'before',
       requestedZoomLevel: zoomLevel,
       geometry: geometry,
       viewportDimension: viewportDimension,
       bodyOffset: currentBodyOffset,
       headerOffset: currentHeaderOffset,
-      horizontalScale: _latestHorizontalScale,
-      timelineWidth: _latestTimelineWidth,
+      horizontalScale: metrics.scale,
+      timelineWidth: metrics.timelineWidth,
       focusDate: centerDate,
     );
 
-    ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
+    ref
+        .read(calendarControllerProvider.notifier)
+        .setZoomLevel(zoomLevel, focusDate: centerDate);
     final newGeometry = ref.read(timelineGeometryProvider);
     final newZoomLevel = ref
         .read(calendarControllerProvider)
@@ -342,12 +393,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       newZoomLevel,
     );
     final newInsets = _timelineHorizontalInsets(newGeometry, newScale);
+    // Update cached geometry immediately so the next slider tick uses the
+    // same timeline model that is already applied in controller state.
+    _latestGeometry = newGeometry;
+    _latestHorizontalScale = newScale;
+    _latestTimelineWidth = newGeometry.width * newScale;
+    _latestLeadingInset = newInsets.leading;
     final targetOffset =
         newInsets.leading +
         newGeometry.positionOf(centerDate) * newScale -
         viewportDimension / 2;
-    _logZoomFlow(
-      phase: 'apply',
+    _logZoomDebug(
+      phase: 'after-controller',
       requestedZoomLevel: newZoomLevel,
       geometry: newGeometry,
       viewportDimension: viewportDimension,
@@ -372,9 +429,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       } finally {
         _suppressScrollHandlers = false;
       }
-      _persistViewportOffsets();
-      _logZoomFlow(
-        phase: 'corrected',
+      _persistViewportOffsets(focusDate: centerDate);
+      _logZoomDebug(
+        phase: 'after-correct',
         requestedZoomLevel: newZoomLevel,
         geometry: newGeometry,
         viewportDimension: viewportDimension,
@@ -576,12 +633,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         _latestTimelineWidth = timelineWidth;
         _latestLeadingInset = 0;
         _timelineViewportWidth = timelineViewportWidth;
-        _logZoomBuild(
-          geometry: geometry,
-          zoomLevel: zoomLevel,
-          horizontalScale: horizontalScale,
-          timelineWidth: timelineWidth,
-        );
 
         return Column(
           children: [
@@ -978,8 +1029,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return;
       }
       final geometry = ref.read(timelineGeometryProvider);
-      final now = DateTime.now();
-      if (now.isBefore(geometry.start) || !now.isBefore(geometry.end)) {
+      final viewport = ref.read(calendarControllerProvider).viewport;
+      final focusDate = viewport.anchorDate;
+      if (focusDate.isBefore(geometry.start) ||
+          !focusDate.isBefore(geometry.end)) {
         ref.read(calendarControllerProvider.notifier).goToToday();
         _restoreInitialViewport(verticalOffset: verticalOffset);
         return;
@@ -996,7 +1049,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return;
       }
       final targetOffset =
-          geometry.positionOf(now) * horizontalScale - viewportDimension / 2;
+          geometry.positionOf(focusDate) * horizontalScale -
+          viewportDimension / 2;
+      _logViewportDebug(
+        phase: 'restore',
+        geometry: geometry,
+        focusDate: focusDate,
+        targetOffset: targetOffset,
+      );
       _jumpToOffsets(
         horizontalOffset: targetOffset,
         verticalOffset: verticalOffset,
@@ -1077,7 +1137,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double rowGap,
     required List<_PositionedOccurrence> positionedOccurrences,
   }) {
-    _lastDropCandidateLogSignature = null;
     final session = _TaskDragSession(
       occurrence: occurrence.occurrence,
       width: width,
@@ -1138,17 +1197,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Future<void> _finishOccurrenceDrag(CalendarRepository repository) async {
     final drag = _activeTaskDrag;
     final candidate = _activeTaskDropCandidate;
-    if (drag != null && candidate != null) {
-      debugPrint(
-        '[calendar.drag.finish] moving=${_formatOccurrenceLog(drag.occurrence)} '
-        'candidateLane=${candidate.lane} '
-        'candidate=${_formatLogDateTime(candidate.start)} -> ${_formatLogDateTime(candidate.end)} '
-        'valid=${candidate.isValid} reason=${candidate.invalidReason ?? 'ok'}',
-      );
-    }
     _activeTaskDrag = null;
     _activeTaskDropCandidate = null;
-    _lastDropCandidateLogSignature = null;
     if (mounted) {
       setState(() {});
     }
@@ -1179,7 +1229,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _activeTaskDrag = null;
       _activeTaskDropCandidate = null;
     });
-    _lastDropCandidateLogSignature = null;
   }
 
   _TaskDropCandidate _buildTaskDropCandidate(
@@ -1255,16 +1304,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               'instance=${renderedCollision.occurrence.instanceId} '
               'range=${renderedCollision.occurrence.start} -> ${renderedCollision.occurrence.end}'
         : null;
-    _logDropCandidate(
-      phase: 'update',
-      session: session,
-      resolved: resolved,
-      isValid: finalIsValid,
-      invalidReason: finalInvalidReason,
-      previewLeft: session.previewLeft,
-      previewTop: session.previewTop,
-      occupiedLanes: occupiedLanes,
-    );
     return _TaskDropCandidate(
       lane: resolved.lane,
       left: resolved.left,
@@ -1448,7 +1487,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _resolvedLanesByInstance
       ..clear()
       ..addAll(nextResolvedLanes);
-    _logCalendarLayout(occurrences, positioned, geometry);
     return positioned;
   }
 
@@ -1490,18 +1528,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         '${two(local.hour)}:${two(local.minute)}';
   }
 
-  String _formatOccurrenceLog(CalendarOccurrence occurrence) {
-    final lane = occurrence.task.laneIndex?.toString() ?? 'null';
-    return '[${occurrence.instanceId}] "${occurrence.task.title}" '
-        '${_formatLogDateTime(occurrence.start)} -> ${_formatLogDateTime(occurrence.end)} '
-        'taskLane=$lane';
-  }
-
   String _formatLogDouble(double value, [int fractionDigits = 2]) {
     return value.toStringAsFixed(fractionDigits);
   }
 
-  void _logZoomFlow({
+  void _logZoomDebug({
     required String phase,
     required double requestedZoomLevel,
     required TimelineGeometry geometry,
@@ -1516,6 +1547,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (!kDebugMode) {
       return;
     }
+    final viewport = ref.read(calendarControllerProvider).viewport;
+    final focusViewportDx =
+        geometry.positionOf(focusDate) * horizontalScale - bodyOffset;
+    final nowViewportDx =
+        (_now.isAfter(geometry.start) && _now.isBefore(geometry.end))
+        ? geometry.positionOf(_now) * horizontalScale - bodyOffset
+        : null;
+    final currentPage = geometry.currentPage;
+    final focusSignature = _formatLogDateTime(focusDate);
+    final anchorSignature = _formatLogDateTime(viewport.anchorDate);
     final signature = [
       phase,
       geometry.mode.name,
@@ -1525,159 +1566,92 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _formatLogDouble(headerOffset, 1),
       _formatLogDouble(horizontalScale, 4),
       _formatLogDouble(timelineWidth, 1),
-      focusDate.toIso8601String(),
+      focusSignature,
+      anchorSignature,
+      _formatLogDateTime(currentPage.start),
+      _formatLogDateTime(currentPage.end),
       if (targetOffset != null) _formatLogDouble(targetOffset, 1),
     ].join('|');
-    if (_lastZoomFlowLogSignature == signature) {
+    if (_lastZoomDebugSignature == signature) {
       return;
     }
-    _lastZoomFlowLogSignature = signature;
+    _lastZoomDebugSignature = signature;
     debugPrint(
-      '[calendar.zoom.$phase] '
+      '[timeline.zoom.$phase] '
       'mode=${geometry.mode.name} '
       'requested=${_formatLogDouble(requestedZoomLevel, 3)} '
+      'savedZoom=${_formatLogDouble(viewport.zoomLevel, 3)} '
       'viewport=${_formatLogDouble(viewportDimension, 1)} '
       'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
       'headerOffset=${_formatLogDouble(headerOffset, 1)} '
       'scale=${_formatLogDouble(horizontalScale, 4)} '
       'timelineWidth=${_formatLogDouble(timelineWidth, 1)} '
-      'focus=${_formatLogDateTime(focusDate)}'
+      'anchor=${_formatLogDateTime(viewport.anchorDate)} '
+      'focus=${_formatLogDateTime(focusDate)} '
+      'focusDx=${_formatLogDouble(focusViewportDx, 1)} '
+      '${nowViewportDx == null ? 'nowDx=out' : 'nowDx=${_formatLogDouble(nowViewportDx, 1)} '}'
+      'page=${_formatLogDateTime(currentPage.start)} -> ${_formatLogDateTime(currentPage.end)}'
       '${targetOffset == null ? '' : ' targetOffset=${_formatLogDouble(targetOffset, 1)}'}',
     );
   }
 
-  void _logZoomBuild({
-    required TimelineGeometry geometry,
-    required double zoomLevel,
-    required double horizontalScale,
-    required double timelineWidth,
+  void _logViewportDebug({
+    required String phase,
+    required TimelineGeometry? geometry,
+    required DateTime? focusDate,
+    double? targetOffset,
   }) {
-    if (!kDebugMode) {
+    if (!kDebugMode ||
+        geometry == null ||
+        !_bodyHorizontalController.hasClients) {
       return;
     }
-    final bodyOffset = _bodyHorizontalController.hasClients
-        ? _bodyHorizontalController.offset
-        : 0.0;
+    final viewport = ref.read(calendarControllerProvider).viewport;
+    final viewportDimension =
+        _bodyHorizontalController.position.viewportDimension;
+    final bodyOffset = _bodyHorizontalController.offset;
     final headerOffset = _headerScrollController.hasClients
         ? _headerScrollController.offset
         : 0.0;
-    final signature = [
-      geometry.mode.name,
-      _formatLogDouble(zoomLevel, 3),
-      _formatLogDouble(horizontalScale, 4),
-      _formatLogDouble(timelineWidth, 1),
-      _formatLogDouble(bodyOffset, 1),
-      _formatLogDouble(headerOffset, 1),
-      geometry.start.toIso8601String(),
-      geometry.end.toIso8601String(),
-    ].join('|');
-    if (_lastZoomBuildLogSignature == signature) {
-      return;
-    }
-    _lastZoomBuildLogSignature = signature;
-    debugPrint(
-      '[calendar.zoom.build] '
-      'mode=${geometry.mode.name} '
-      'zoom=${_formatLogDouble(zoomLevel, 3)} '
-      'scale=${_formatLogDouble(horizontalScale, 4)} '
-      'timelineWidth=${_formatLogDouble(timelineWidth, 1)} '
-      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
-      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
-      'visible=${_formatLogDateTime(geometry.start)} -> ${_formatLogDateTime(geometry.end)}',
-    );
-  }
-
-  void _logCalendarLayout(
-    List<CalendarOccurrence> occurrences,
-    List<_PositionedOccurrence> positioned,
-    TimelineGeometry geometry,
-  ) {
-    if (!kDebugMode) {
-      return;
-    }
-    final signature = [
-      geometry.mode.name,
-      geometry.start.toIso8601String(),
-      geometry.end.toIso8601String(),
-      for (final item in positioned)
-        '${item.occurrence.instanceId}:${item.occurrence.start.toIso8601String()}:'
-            '${item.occurrence.end.toIso8601String()}:${item.lane}',
-    ].join('|');
-    if (_lastLayoutLogSignature == signature) {
-      return;
-    }
-    _lastLayoutLogSignature = signature;
-
-    final isSortedByStart = occurrences.asMap().entries.every((entry) {
-      if (entry.key == 0) {
-        return true;
-      }
-      final previous = occurrences[entry.key - 1];
-      return !entry.value.start.isBefore(previous.start);
-    });
-
-    debugPrint(
-      '[calendar.layout] mode=${geometry.mode.name} '
-      'visible=${_formatLogDateTime(geometry.start)} -> ${_formatLogDateTime(geometry.end)} '
-      'count=${occurrences.length} sortedByStart=$isSortedByStart',
-    );
-    for (var index = 0; index < positioned.length; index++) {
-      final item = positioned[index];
-      debugPrint(
-        '[calendar.layout.item] #$index ${_formatOccurrenceLog(item.occurrence)} '
-        'resolvedLane=${item.lane} left=${item.left.toStringAsFixed(1)} '
-        'width=${item.width.toStringAsFixed(1)}',
-      );
-    }
-  }
-
-  void _logDropCandidate({
-    required String phase,
-    required _TaskDragSession session,
-    required ResolvedTaskDropCandidate resolved,
-    required bool isValid,
-    required String? invalidReason,
-    required double previewLeft,
-    required double previewTop,
-    required List<OccupiedTaskLane> occupiedLanes,
-  }) {
-    if (!kDebugMode) {
-      return;
-    }
+    final effectiveFocusDate = focusDate ?? viewport.anchorDate;
+    final metrics = _resolveHorizontalMetrics(geometry);
+    final scale = metrics?.scale ?? _latestHorizontalScale;
+    final leading = metrics?.leading ?? _latestLeadingInset;
+    final focusDx =
+        leading + geometry.positionOf(effectiveFocusDate) * scale - bodyOffset;
+    final nowDx = (_now.isAfter(geometry.start) && _now.isBefore(geometry.end))
+        ? leading + geometry.positionOf(_now) * scale - bodyOffset
+        : null;
+    final focusSignature = effectiveFocusDate == null
+        ? 'none'
+        : _formatLogDateTime(effectiveFocusDate);
+    final anchorSignature = _formatLogDateTime(viewport.anchorDate);
     final signature = [
       phase,
-      session.occurrence.instanceId,
-      resolved.start.toIso8601String(),
-      resolved.end.toIso8601String(),
-      resolved.lane,
-      isValid,
-      invalidReason ?? 'ok',
-      previewLeft.toStringAsFixed(1),
-      previewTop.toStringAsFixed(1),
+      geometry.mode.name,
+      anchorSignature,
+      focusSignature,
+      _formatLogDouble(bodyOffset, 0),
+      _formatLogDouble(viewportDimension, 0),
+      if (targetOffset != null) _formatLogDouble(targetOffset, 1),
     ].join('|');
-    if (_lastDropCandidateLogSignature == signature) {
+    if (_lastViewportDebugSignature == signature) {
       return;
     }
-    _lastDropCandidateLogSignature = signature;
-
-    final sameLaneItems = occupiedLanes
-        .where((item) => item.lane == resolved.lane)
-        .map(
-          (item) =>
-              '[${item.instanceId}] "${item.taskTitle}" '
-              '${_formatLogDateTime(item.start)} -> ${_formatLogDateTime(item.end)}',
-        )
-        .join('; ');
-
+    _lastViewportDebugSignature = signature;
     debugPrint(
-      '[calendar.drag.$phase] moving=${_formatOccurrenceLog(session.occurrence)} '
-      'preview=(${previewLeft.toStringAsFixed(1)}, ${previewTop.toStringAsFixed(1)}) '
-      'candidateLane=${resolved.lane} '
-      'candidate=${_formatLogDateTime(resolved.start)} -> ${_formatLogDateTime(resolved.end)} '
-      'valid=$isValid reason=${invalidReason ?? 'ok'}',
-    );
-    debugPrint(
-      '[calendar.drag.$phase.lane] occupiedSameLane=${sameLaneItems.isEmpty ? 'none' : sameLaneItems}',
+      '[timeline.viewport.$phase] '
+      'mode=${geometry.mode.name} '
+      'zoom=${_formatLogDouble(viewport.zoomLevel, 3)} '
+      'anchor=${_formatLogDateTime(viewport.anchorDate)} '
+      'focus=${_formatLogDateTime(effectiveFocusDate)} '
+      'viewport=${_formatLogDouble(viewportDimension, 1)} '
+      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
+      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
+      'focusDx=${_formatLogDouble(focusDx, 1)} '
+      '${nowDx == null ? 'nowDx=out' : 'nowDx=${_formatLogDouble(nowDx, 1)} '}'
+      '${targetOffset == null ? '' : 'targetOffset=${_formatLogDouble(targetOffset, 1)} '}'
+      'page=${_formatLogDateTime(geometry.currentPage.start)} -> ${_formatLogDateTime(geometry.currentPage.end)}',
     );
   }
 

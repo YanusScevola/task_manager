@@ -140,15 +140,18 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   final CalendarRepository _repository;
   final CalendarPreferencesStore _preferencesStore;
   Timer? _offsetPersistDebounce;
+  String? _lastZoomControllerLogSignature;
 
   Future<void> _hydrate() async {
     final saved = await _preferencesStore.load();
+    final initialCache = _pageCacheForFocus(saved.viewMode, saved.anchorDate);
     state = state.copyWith(
       viewport: saved,
-      pages: _initialPagesForAnchor(saved.viewMode, saved.anchorDate),
-      currentPageIndex: timelineInteractiveBufferedPageCount,
+      pages: initialCache.pages,
+      currentPageIndex: initialCache.currentPageIndex,
       ready: true,
     );
+    _logZoomControllerState('hydrate');
     await _repository.seedDemoData();
   }
 
@@ -159,49 +162,63 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     _offsetPersistDebounce = Timer(const Duration(milliseconds: 180), _persist);
   }
 
-  void setViewMode(CalendarViewMode mode) {
-    final anchorDate = state.viewport.anchorDate;
+  void setViewMode(CalendarViewMode mode, {DateTime? focusDate}) {
+    final anchorDate = focusDate ?? state.viewport.anchorDate;
+    final cache = _pageCacheForFocus(mode, anchorDate);
     state = state.copyWith(
       viewport: state.viewport.copyWith(
         viewMode: mode,
         anchorDate: anchorDate,
         zoomLevel: mode.index.toDouble(),
       ),
-      pages: _initialPagesForAnchor(mode, anchorDate),
-      currentPageIndex: timelineInteractiveBufferedPageCount,
+      pages: cache.pages,
+      currentPageIndex: cache.currentPageIndex,
     );
+    _logZoomControllerState('set-view-mode');
     _persist();
   }
 
-  void setZoomLevel(double zoomLevel) {
+  void setZoomLevel(double zoomLevel, {DateTime? focusDate}) {
     final clampedZoom = clampCalendarZoomLevel(zoomLevel);
     final targetMode = calendarViewModeForZoomLevel(clampedZoom);
-    final anchorDate = state.viewport.anchorDate;
+    final anchorDate = focusDate ?? state.viewport.anchorDate;
     if (targetMode != state.viewport.viewMode) {
+      final cache = _pageCacheForFocus(targetMode, anchorDate);
       state = state.copyWith(
         viewport: state.viewport.copyWith(
           viewMode: targetMode,
           anchorDate: anchorDate,
           zoomLevel: clampedZoom,
         ),
-        pages: _initialPagesForAnchor(targetMode, anchorDate),
-        currentPageIndex: timelineInteractiveBufferedPageCount,
+        pages: cache.pages,
+        currentPageIndex: cache.currentPageIndex,
       );
     } else {
       state = state.copyWith(
-        viewport: state.viewport.copyWith(zoomLevel: clampedZoom),
+        viewport: state.viewport.copyWith(
+          anchorDate: anchorDate,
+          zoomLevel: clampedZoom,
+        ),
+        currentPageIndex: _currentPageIndexForFocus(
+          state.pages,
+          anchorDate,
+          fallbackIndex: state.currentPageIndex,
+        ),
       );
     }
+    _logZoomControllerState('set-zoom');
     _scheduleOffsetPersist();
   }
 
   void goToToday() {
     final anchorDate = DateTime.now();
+    final cache = _pageCacheForFocus(state.viewport.viewMode, anchorDate);
     state = state.copyWith(
       viewport: state.viewport.copyWith(anchorDate: anchorDate),
-      pages: _initialPagesForAnchor(state.viewport.viewMode, anchorDate),
-      currentPageIndex: timelineInteractiveBufferedPageCount,
+      pages: cache.pages,
+      currentPageIndex: cache.currentPageIndex,
     );
+    _logZoomControllerState('go-to-today');
     _persist();
   }
 
@@ -247,6 +264,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     _setPageCacheState(
       pages: bufferedState.pages,
       currentPageIndex: bufferedState.currentPageIndex,
+      focusDate: bufferedState.pages[bufferedState.currentPageIndex].anchor,
       persistImmediately: true,
     );
   }
@@ -270,8 +288,11 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       addedAfter++;
     }
 
-    final targetPageIndex =
-        _indexOfPageContaining(pages, date) ?? state.currentPageIndex;
+    final targetPageIndex = _currentPageIndexForFocus(
+      pages,
+      state.viewport.anchorDate,
+      fallbackIndex: state.currentPageIndex,
+    );
     final bufferedState = _ensureBufferedAroundIndex(
       pages: pages,
       currentPageIndex: targetPageIndex,
@@ -280,18 +301,18 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final didChangePages = pagesChanged || bufferedState.pagesChanged;
     if (didChangePages ||
         bufferedState.currentPageIndex != state.currentPageIndex) {
-      debugPrint(
-        '[Pagination] triggered for date=$date | '
-        'addedBefore=$addedBefore addedAfter=$addedAfter '
-        'bufferedChanged=${bufferedState.pagesChanged} | '
-        'totalPages=${bufferedState.pages.length} '
-        'currentPageIndex=${bufferedState.currentPageIndex} | '
-        'range: ${bufferedState.pages.first.start} → ${bufferedState.pages.last.end}',
-      );
       _setPageCacheState(
         pages: bufferedState.pages,
         currentPageIndex: bufferedState.currentPageIndex,
+        focusDate: state.viewport.anchorDate,
         persistImmediately: false,
+      );
+      _logZoomControllerState(
+        'prefetch',
+        note:
+            'edge=${_formatLogDateTime(date)} '
+            'addedBefore=$addedBefore addedAfter=$addedAfter '
+            'buffered=${bufferedState.pagesChanged}',
       );
       _scheduleOffsetPersist();
     }
@@ -302,11 +323,22 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     );
   }
 
-  void updateScrollOffsets({double? horizontalOffset, double? verticalOffset}) {
+  void updateScrollOffsets({
+    double? horizontalOffset,
+    double? verticalOffset,
+    DateTime? focusDate,
+  }) {
+    final nextFocusDate = focusDate ?? state.viewport.anchorDate;
     state = state.copyWith(
       viewport: state.viewport.copyWith(
+        anchorDate: nextFocusDate,
         horizontalOffset: horizontalOffset,
         verticalOffset: verticalOffset,
+      ),
+      currentPageIndex: _currentPageIndexForFocus(
+        state.pages,
+        nextFocusDate,
+        fallbackIndex: state.currentPageIndex,
       ),
     );
     _scheduleOffsetPersist();
@@ -333,14 +365,15 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   void _setPageCacheState({
     required List<TimelinePage> pages,
     required int currentPageIndex,
+    required DateTime focusDate,
     required bool persistImmediately,
   }) {
-    final currentPage = pages[currentPageIndex];
     state = state.copyWith(
-      viewport: state.viewport.copyWith(anchorDate: currentPage.anchor),
+      viewport: state.viewport.copyWith(anchorDate: focusDate),
       pages: pages,
       currentPageIndex: currentPageIndex,
     );
+    _logZoomControllerState(persistImmediately ? 'page-shift' : 'page-cache');
     if (persistImmediately) {
       _persist();
     }
@@ -368,6 +401,26 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       mode,
       anchor,
       bufferedPageCount: timelineInteractiveBufferedPageCount,
+    );
+  }
+
+  _BufferedPageCacheState _pageCacheForFocus(
+    CalendarViewMode mode,
+    DateTime focusDate,
+  ) {
+    final pages = _initialPagesForAnchor(mode, focusDate);
+    final currentPageIndex = _currentPageIndexForFocus(
+      pages,
+      focusDate,
+      fallbackIndex: timelineInteractiveBufferedPageCount.clamp(
+        0,
+        pages.length - 1,
+      ),
+    );
+    return _ensureBufferedAroundIndex(
+      pages: pages,
+      currentPageIndex: currentPageIndex,
+      mode: mode,
     );
   }
 
@@ -411,6 +464,59 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       }
     }
     return null;
+  }
+
+  int _currentPageIndexForFocus(
+    List<TimelinePage> pages,
+    DateTime focusDate, {
+    required int fallbackIndex,
+  }) {
+    return _indexOfPageContaining(pages, focusDate) ??
+        fallbackIndex.clamp(0, pages.length - 1);
+  }
+
+  String _formatLogDateTime(DateTime value) {
+    final local = value.toLocal();
+    String two(int part) => part.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  String _formatLogDouble(double value, [int fractionDigits = 2]) {
+    return value.toStringAsFixed(fractionDigits);
+  }
+
+  void _logZoomControllerState(String action, {String? note}) {
+    if (!kDebugMode || state.pages.isEmpty) {
+      return;
+    }
+    final currentPage = state.pages[state.currentPageIndex];
+    final signature = [
+      action,
+      state.viewport.viewMode.name,
+      state.viewport.anchorDate.toIso8601String(),
+      _formatLogDouble(state.viewport.zoomLevel, 3),
+      state.currentPageIndex,
+      state.pages.length,
+      _formatLogDouble(state.viewport.horizontalOffset, 1),
+      _formatLogDouble(state.viewport.verticalOffset, 1),
+      if (note != null) note,
+    ].join('|');
+    if (_lastZoomControllerLogSignature == signature) {
+      return;
+    }
+    _lastZoomControllerLogSignature = signature;
+    debugPrint(
+      '[timeline.controller.$action] '
+      'mode=${state.viewport.viewMode.name} '
+      'zoom=${_formatLogDouble(state.viewport.zoomLevel, 3)} '
+      'anchor=${_formatLogDateTime(state.viewport.anchorDate)} '
+      'pageIndex=${state.currentPageIndex}/${state.pages.length - 1} '
+      'page=${_formatLogDateTime(currentPage.start)} -> ${_formatLogDateTime(currentPage.end)} '
+      'hOffset=${_formatLogDouble(state.viewport.horizontalOffset, 1)} '
+      'vOffset=${_formatLogDouble(state.viewport.verticalOffset, 1)}'
+      '${note == null ? '' : ' $note'}',
+    );
   }
 
   @override

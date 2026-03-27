@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -366,29 +367,128 @@ void main() {
       addTearDown(controller.dispose);
 
       await Future<void>.delayed(Duration.zero);
+      final initialPageCount = controller.state.pages.length;
 
       final rightEdgeUpdate = controller.ensurePageForDate(
-        DateTime(2026, 3, 25, 12),
+        DateTime(2026, 4, 1, 12),
       );
       expect(rightEdgeUpdate.pagesChanged, isTrue);
-      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 25));
-      expect(controller.state.pages, hasLength(17));
+      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
+      expect(controller.state.pages.length, greaterThan(initialPageCount));
+      final rightExpandedPageCount = controller.state.pages.length;
 
       final returnUpdate = controller.ensurePageForDate(
         DateTime(2026, 3, 24, 12),
       );
       expect(returnUpdate.pagesChanged, isFalse);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-      expect(controller.state.pages, hasLength(17));
+      expect(controller.state.pages, hasLength(rightExpandedPageCount));
 
       final leftEdgeUpdate = controller.ensurePageForDate(
-        DateTime(2026, 3, 23, 12),
+        DateTime(2026, 3, 17, 12),
       );
       expect(leftEdgeUpdate.pagesChanged, isTrue);
-      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 23));
-      expect(controller.state.pages, hasLength(21));
+      expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
+      expect(controller.state.pages.length, greaterThan(rightExpandedPageCount));
     },
   );
+
+  test('zoom roundtrip keeps the same viewport focus date', () async {
+    final focusDate = DateTime(2026, 3, 27, 15, 30);
+    final controller = CalendarController(
+      repository: _FakeCalendarRepository(),
+      preferencesStore: _FakeCalendarPreferencesStore(
+        viewMode: CalendarViewMode.day,
+        anchorDate: focusDate,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await Future<void>.delayed(Duration.zero);
+
+    controller.setZoomLevel(4.0, focusDate: focusDate);
+    expect(controller.state.viewport.viewMode, CalendarViewMode.year);
+    expect(controller.state.viewport.anchorDate, focusDate);
+    expect(
+      controller.state.pages[controller.state.currentPageIndex].start,
+      DateTime(2026),
+    );
+    expect(
+      controller.state.pages[controller.state.currentPageIndex].end,
+      DateTime(2027),
+    );
+
+    controller.setZoomLevel(1.0, focusDate: focusDate);
+    expect(controller.state.viewport.viewMode, CalendarViewMode.day);
+    expect(controller.state.viewport.anchorDate, focusDate);
+    expect(
+      controller.state.pages[controller.state.currentPageIndex].start,
+      DateTime(2026, 3, 27),
+    );
+    expect(
+      controller.state.pages[controller.state.currentPageIndex].end,
+      DateTime(2026, 3, 28),
+    );
+  });
+
+  testWidgets('Today keeps the current time centered after zooming to week', (
+    tester,
+  ) async {
+    final repository = _FakeCalendarRepository();
+    addTearDown(repository.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        calendarRepositoryProvider.overrideWithValue(repository),
+        calendarPreferencesStoreProvider.overrideWithValue(
+          _FakeCalendarPreferencesStore(
+            viewMode: CalendarViewMode.day,
+            anchorDate: repository.anchorDate,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TaskManagerApp(),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.text('Today'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final beforeZoomNow = DateTime.now();
+    final centerBeforeZoom = _visibleCenterDate(tester, container);
+    expect(
+      centerBeforeZoom.difference(beforeZoomNow).abs(),
+      lessThan(const Duration(minutes: 1)),
+    );
+
+    final sliderRect = tester.getRect(find.byType(Slider));
+    await tester.tapAt(
+      Offset(sliderRect.left + sliderRect.width * 0.5, sliderRect.center.dy),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      container.read(calendarControllerProvider).viewport.viewMode,
+      CalendarViewMode.week,
+    );
+
+    final afterZoomNow = DateTime.now();
+    final centerAfterZoom = _visibleCenterDate(tester, container);
+    expect(
+      centerAfterZoom.difference(afterZoomNow).abs(),
+      lessThan(const Duration(minutes: 1)),
+    );
+  });
 }
 
 class _FakeCalendarPreferencesStore extends CalendarPreferencesStore {
@@ -414,6 +514,7 @@ class _FakeCalendarPreferencesStore extends CalendarPreferencesStore {
     return CalendarViewportState(
       viewMode: viewMode,
       anchorDate: anchorDate,
+      zoomLevel: viewMode.index.toDouble(),
       horizontalOffset: horizontalOffset,
     );
   }
@@ -606,4 +707,45 @@ Future<void> _dragWithMouse(
   await gesture.moveBy(offset);
   await tester.pump();
   await gesture.up();
+}
+
+DateTime _visibleCenterDate(WidgetTester tester, ProviderContainer container) {
+  final geometry = container.read(timelineGeometryProvider);
+  final zoomLevel = container
+      .read(calendarControllerProvider)
+      .viewport
+      .zoomLevel;
+  final horizontalScrollViews = tester.widgetList<SingleChildScrollView>(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is SingleChildScrollView &&
+          widget.scrollDirection == Axis.horizontal,
+    ),
+  );
+  final controller = horizontalScrollViews.last.controller!;
+  final viewportWidth = controller.position.viewportDimension;
+  final scale = _timelineHorizontalScaleForTest(
+    geometry,
+    viewportWidth,
+    zoomLevel,
+  );
+  final centerOffset = controller.offset + viewportWidth / 2;
+  final contentOffset = centerOffset.clamp(0.0, geometry.width * scale) / scale;
+  return geometry.dateTimeForOffset(contentOffset);
+}
+
+double _timelineHorizontalScaleForTest(
+  TimelineGeometry geometry,
+  double viewportWidth,
+  double zoomLevel,
+) {
+  final zoomScale =
+      timelinePixelsPerMinuteForZoomLevel(zoomLevel) / geometry.pixelsPerMinute;
+  if (viewportWidth <= 0) {
+    return zoomScale;
+  }
+  final fitScale = geometry.width >= viewportWidth
+      ? 1.0
+      : viewportWidth / geometry.width;
+  return fitScale * zoomScale;
 }
