@@ -18,7 +18,9 @@ import 'package:task_manager_app/features/calendar/domain/entities/task_priority
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
 import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
 import 'package:task_manager_app/features/calendar/presentation/controllers/calendar_controller.dart';
-import 'package:task_manager_app/features/calendar/presentation/screens/calendar_screen.dart';
+import 'package:task_manager_app/features/calendar/presentation/models/timeline_interaction_models.dart';
+import 'package:task_manager_app/features/calendar/presentation/models/timeline_resize_utils.dart';
+import 'package:task_manager_app/features/calendar/presentation/widgets/timeline_painters.dart';
 
 void main() {
   testWidgets('calendar screen smoke test', (tester) async {
@@ -389,7 +391,10 @@ void main() {
       );
       expect(leftEdgeUpdate.pagesChanged, isTrue);
       expect(controller.state.viewport.anchorDate, DateTime(2026, 3, 24));
-      expect(controller.state.pages.length, greaterThan(rightExpandedPageCount));
+      expect(
+        controller.state.pages.length,
+        greaterThan(rightExpandedPageCount),
+      );
     },
   );
 

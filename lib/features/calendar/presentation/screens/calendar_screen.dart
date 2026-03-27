@@ -13,13 +13,15 @@ import 'package:task_manager_app/features/calendar/domain/entities/calendar_time
 import 'package:task_manager_app/features/calendar/domain/entities/calendar_view_mode.dart';
 import 'package:task_manager_app/features/calendar/domain/repositories/calendar_repository.dart';
 import 'package:task_manager_app/features/calendar/domain/services/timeline_geometry.dart';
+import 'package:task_manager_app/features/calendar/presentation/models/timeline_interaction_models.dart';
+import 'package:task_manager_app/features/calendar/presentation/models/timeline_resize_utils.dart';
 import 'package:task_manager_app/features/calendar/presentation/controllers/calendar_controller.dart';
+import 'package:task_manager_app/features/calendar/presentation/widgets/calendar_top_bar.dart';
 import 'package:task_manager_app/features/calendar/presentation/widgets/sync_sources_sheet.dart';
 import 'package:task_manager_app/features/calendar/presentation/widgets/task_editor_dialog.dart';
+import 'package:task_manager_app/features/calendar/presentation/widgets/timeline_painters.dart';
+import 'package:task_manager_app/features/calendar/presentation/widgets/timeline_task_card.dart';
 
-const _headerPrimaryRowHeight = 32.0;
-const _headerSecondaryRowHeight = 46.0;
-const _headerPrimaryLabelLeftPadding = 8.0;
 const _paginationEdgeTolerance = 0.5;
 const _paginationPrefetchDistance = 100.0;
 const _verticalHeaderWidth = 124.0;
@@ -55,10 +57,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _now = DateTime.now();
   Timer? _nowTimer;
   CalendarOccurrence? _activeResizeOccurrence;
-  _TaskDragSession? _activeTaskDrag;
-  _TaskDropCandidate? _activeTaskDropCandidate;
+  TaskDragSession? _activeTaskDrag;
+  TaskDropCandidate? _activeTaskDropCandidate;
   final Map<String, int> _resolvedLanesByInstance = {};
-  List<_PositionedOccurrence> _latestVisiblePositioned = const [];
+  List<PositionedOccurrence> _latestVisiblePositioned = const [];
   double _latestHorizontalScale = 1;
   double _latestLeadingInset = 0;
   double _timelineViewportWidth = 0;
@@ -553,7 +555,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           child: ready
               ? Column(
                   children: [
-                    _CalendarTopBar(
+                    CalendarTopBar(
                       selectedMode: selectedMode,
                       zoomLevel: zoomLevel,
                       syncInProgress: syncInProgress,
@@ -737,7 +739,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         width: timelineWidth,
                         height: _headerHeight,
                         child: CustomPaint(
-                          painter: _HeaderPainter(
+                          painter: HeaderPainter(
                             geometry: geometry,
                             horizontalScale: horizontalScale,
                             now: _now,
@@ -747,7 +749,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     ),
                   ),
                   Positioned.fill(
-                    child: _StickyPrimaryHeaderRow(
+                    child: StickyPrimaryHeaderRow(
                       geometry: geometry,
                       horizontalScale: horizontalScale,
                       scrollController: _headerScrollController,
@@ -835,7 +837,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                       children: [
                                         Positioned.fill(
                                           child: CustomPaint(
-                                            painter: _TimelineGridPainter(
+                                            painter: TimelineGridPainter(
                                               geometry: geometry,
                                               laneCount: activeLaneCount,
                                               topInset: topInset,
@@ -890,7 +892,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               timelineWidth - left,
                                             ),
                                             height: effectiveRowHeight,
-                                            child: _TimelineTaskCard(
+                                            child: TimelineTaskCard(
                                               occurrence: item.occurrence,
                                               axis: Axis.horizontal,
                                               isDragging:
@@ -1015,7 +1017,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                         false
                                                     ? 0.94
                                                     : 0.62,
-                                                child: _TimelineTaskCard(
+                                                child: TimelineTaskCard(
                                                   occurrence: drag.occurrence,
                                                   axis: Axis.horizontal,
                                                   isPreview: true,
@@ -1105,7 +1107,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     TimelineGeometry geometry,
     CalendarRepository repository,
     double zoomLevel,
-    List<_PositionedOccurrence> visiblePositioned,
+    List<PositionedOccurrence> visiblePositioned,
     int laneCount,
     ScrollBehavior scrollBehavior,
     ScrollPhysics scrollPhysics,
@@ -1157,7 +1159,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     width: _verticalHeaderWidth,
                     height: timelineHeight,
                     child: CustomPaint(
-                      painter: _VerticalHeaderPainter(
+                      painter: VerticalHeaderPainter(
                         geometry: geometry,
                         verticalScale: verticalScale,
                         now: _now,
@@ -1229,7 +1231,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   children: [
                                     Positioned.fill(
                                       child: CustomPaint(
-                                        painter: _VerticalTimelineGridPainter(
+                                        painter: VerticalTimelineGridPainter(
                                           geometry: geometry,
                                           laneCount: activeLaneCount,
                                           verticalScale: verticalScale,
@@ -1280,7 +1282,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                           item.width * verticalScale,
                                           44,
                                         ),
-                                        child: _TimelineTaskCard(
+                                        child: TimelineTaskCard(
                                           occurrence: item.occurrence,
                                           axis: Axis.vertical,
                                           isDragging:
@@ -1566,7 +1568,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _startOccurrenceDrag(
-    _PositionedOccurrence occurrence, {
+    PositionedOccurrence occurrence, {
     required double left,
     required double top,
     required double width,
@@ -1577,9 +1579,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double topInset,
     required double rowHeight,
     required double rowGap,
-    required List<_PositionedOccurrence> positionedOccurrences,
+    required List<PositionedOccurrence> positionedOccurrences,
   }) {
-    final session = _TaskDragSession(
+    final session = TaskDragSession(
       occurrence: occurrence.occurrence,
       width: width,
       height: height,
@@ -1611,7 +1613,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required double topInset,
     required double rowHeight,
     required double rowGap,
-    required List<_PositionedOccurrence> positionedOccurrences,
+    required List<PositionedOccurrence> positionedOccurrences,
   }) {
     final drag = _activeTaskDrag;
     if (drag == null) {
@@ -1673,15 +1675,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     });
   }
 
-  _TaskDropCandidate _buildTaskDropCandidate(
-    _TaskDragSession session, {
+  TaskDropCandidate _buildTaskDropCandidate(
+    TaskDragSession session, {
     required double horizontalScale,
     required TimelineGeometry geometry,
     required double timelineWidth,
     required double topInset,
     required double rowHeight,
     required double rowGap,
-    required List<_PositionedOccurrence> positionedOccurrences,
+    required List<PositionedOccurrence> positionedOccurrences,
   }) {
     final effectivePositionedOccurrences = _latestVisiblePositioned
         .where(
@@ -1711,6 +1713,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             timelineHeight: timelineWidth,
             laneWidth: rowHeight,
             laneGap: rowGap,
+            laneInset: _verticalLaneInset,
             occupiedLanes: occupiedLanes,
           )
         : resolveTaskDropCandidate(
@@ -1733,7 +1736,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       candidateEnd: resolved.end,
       requestedLane: resolved.lane,
     );
-    _PositionedOccurrence? renderedCollision;
+    PositionedOccurrence? renderedCollision;
     for (final item in effectivePositionedOccurrences) {
       if (item.lane != resolved.lane) {
         continue;
@@ -1760,7 +1763,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               'instance=${renderedCollision.occurrence.instanceId} '
               'range=${renderedCollision.occurrence.start} -> ${renderedCollision.occurrence.end}'
         : null;
-    return _TaskDropCandidate(
+    return TaskDropCandidate(
       lane: resolved.lane,
       left: resolved.left,
       top: resolved.top,
@@ -1774,7 +1777,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   int _resolveEffectiveDropLane({
-    required List<_PositionedOccurrence> positionedOccurrences,
+    required List<PositionedOccurrence> positionedOccurrences,
     required CalendarOccurrence movingOccurrence,
     required DateTime candidateStart,
     required DateTime candidateEnd,
@@ -1849,20 +1852,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     DateTime nextStart = occurrence.start;
     DateTime nextEnd = occurrence.end;
     if (resizeStart) {
-      nextStart = _snapResizeDateTime(
+      nextStart = snapResizeDateTime(
         geometry: geometry,
         dateTime: occurrence.start.add(delta),
       );
       if (!nextStart.isBefore(nextEnd)) {
-        nextStart = _minimumResizeStart(nextEnd, geometry.mode);
+        nextStart = minimumResizeStart(nextEnd, geometry.mode);
       }
     } else {
-      nextEnd = _snapResizeDateTime(
+      nextEnd = snapResizeDateTime(
         geometry: geometry,
         dateTime: occurrence.end.add(delta),
       );
       if (!nextEnd.isAfter(nextStart)) {
-        nextEnd = _minimumResizeEnd(nextStart, geometry.mode);
+        nextEnd = minimumResizeEnd(nextStart, geometry.mode);
       }
     }
     await repository.saveTask(
@@ -1889,12 +1892,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  List<_PositionedOccurrence> _layoutOccurrences(
+  List<PositionedOccurrence> _layoutOccurrences(
     List<CalendarOccurrence> occurrences,
     TimelineGeometry geometry,
   ) {
     final laneEnds = <DateTime>[];
-    final positioned = <_PositionedOccurrence>[];
+    final positioned = <PositionedOccurrence>[];
     final lastIndexByLane = <int, int>{};
     final nextResolvedLanes = <String, int>{};
     for (final occurrence in occurrences) {
@@ -1932,7 +1935,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       }
 
       positioned.add(
-        _PositionedOccurrence(
+        PositionedOccurrence(
           occurrence: occurrence,
           lane: lane,
           left: left,
@@ -2134,1318 +2137,4 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ((previewLeft - _verticalLaneInset + laneWidth / 2) / laneExtent).floor(),
     );
   }
-}
-
-class _CalendarTopBar extends StatelessWidget {
-  const _CalendarTopBar({
-    required this.selectedMode,
-    required this.zoomLevel,
-    required this.syncInProgress,
-    required this.onToday,
-    required this.onZoomChanged,
-    required this.onSourcesTap,
-  });
-
-  final CalendarViewMode selectedMode;
-  final double zoomLevel;
-  final bool syncInProgress;
-  final VoidCallback onToday;
-  final ValueChanged<double> onZoomChanged;
-  final VoidCallback onSourcesTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final sliderCard = Expanded(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-        decoration: BoxDecoration(
-          color: AppTheme.panel,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _ViewModeScale(selectedMode: selectedMode),
-            _ViewModeSlider(
-              selectedMode: selectedMode,
-              zoomLevel: zoomLevel,
-              onChanged: onZoomChanged,
-            ),
-          ],
-        ),
-      ),
-    );
-    final actionButtons = IntrinsicWidth(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton.tonalIcon(
-            onPressed: onSourcesTap,
-            icon: syncInProgress
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.settings_outlined),
-            label: const Text('Settings'),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: onToday, child: const Text('Today')),
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isPhoneLayout = constraints.maxWidth < 640;
-
-          if (isPhoneLayout) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.panel,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _ViewModeScale(selectedMode: selectedMode),
-                      _ViewModeSlider(
-                        selectedMode: selectedMode,
-                        zoomLevel: zoomLevel,
-                        onChanged: onZoomChanged,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Align(alignment: Alignment.centerRight, child: actionButtons),
-              ],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [sliderCard, const SizedBox(width: 12), actionButtons],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ViewModeSlider extends StatelessWidget {
-  const _ViewModeSlider({
-    required this.selectedMode,
-    required this.zoomLevel,
-    required this.onChanged,
-  });
-
-  final CalendarViewMode selectedMode;
-  final double zoomLevel;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 32,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 6,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            ),
-            child: Slider(
-              value: zoomLevel,
-              min: 0,
-              max: (CalendarViewMode.values.length - 1).toDouble(),
-              divisions: 480,
-              label: selectedMode.label,
-              onChanged: onChanged,
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < CalendarViewMode.values.length;
-                      index++
-                    )
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: const _ViewModeBoundaryMarker(),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ViewModeScale extends StatelessWidget {
-  const _ViewModeScale({required this.selectedMode});
-
-  final CalendarViewMode selectedMode;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
-      child: _ViewModeScaleLabels(selectedMode: selectedMode),
-    );
-  }
-}
-
-class _ViewModeScaleLabels extends StatelessWidget {
-  const _ViewModeScaleLabels({required this.selectedMode});
-
-  final CalendarViewMode selectedMode;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final mode in CalendarViewMode.values)
-          Expanded(
-            child: Text(
-              mode.label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: mode == selectedMode
-                    ? AppTheme.textPrimary
-                    : AppTheme.textSecondary,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ViewModeBoundaryMarker extends StatelessWidget {
-  const _ViewModeBoundaryMarker();
-
-  @override
-  Widget build(BuildContext context) {
-    final sliderTheme = SliderTheme.of(context);
-    final markerColor =
-        sliderTheme.inactiveTrackColor ??
-        sliderTheme.activeTrackColor ??
-        AppTheme.border.withValues(alpha: 0.95);
-
-    return Container(
-      width: 2,
-      height: 16,
-      decoration: BoxDecoration(
-        color: markerColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-    );
-  }
-}
-
-@visibleForTesting
-double resizeDragSensitivityForMode(CalendarViewMode mode) {
-  switch (mode) {
-    case CalendarViewMode.hours:
-    case CalendarViewMode.day:
-    case CalendarViewMode.week:
-    case CalendarViewMode.month:
-    case CalendarViewMode.year:
-      return 1;
-  }
-}
-
-@visibleForTesting
-Duration resizeSnapStepForMode(CalendarViewMode mode) {
-  return timelineTaskSnapStepForMode(mode);
-}
-
-DateTime _snapResizeDateTime({
-  required TimelineGeometry geometry,
-  required DateTime dateTime,
-}) {
-  final step = resizeSnapStepForMode(geometry.mode);
-  final minutes = dateTime.difference(geometry.start).inMinutes;
-  final snappedMinutes = (minutes / step.inMinutes).round() * step.inMinutes;
-  return geometry.start.add(Duration(minutes: snappedMinutes));
-}
-
-DateTime _minimumResizeStart(DateTime nextEnd, CalendarViewMode mode) {
-  return nextEnd.subtract(resizeSnapStepForMode(mode));
-}
-
-DateTime _minimumResizeEnd(DateTime nextStart, CalendarViewMode mode) {
-  return nextStart.add(resizeSnapStepForMode(mode));
-}
-
-class _HeaderPainter extends CustomPainter {
-  const _HeaderPainter({
-    required this.geometry,
-    required this.now,
-    this.horizontalScale = 1,
-  });
-
-  final TimelineGeometry geometry;
-  final double horizontalScale;
-  final DateTime now;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final primaryPaint = Paint()
-      ..color = AppTheme.border
-      ..strokeWidth = 1;
-    final secondaryPaint = Paint()
-      ..color = AppTheme.grid
-      ..strokeWidth = 1;
-    final secondaryText = TextPainter(textDirection: TextDirection.ltr);
-
-    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
-
-    for (final segment in geometry.secondarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(
-        Offset(dx, _headerPrimaryRowHeight),
-        Offset(dx, size.height),
-        secondaryPaint,
-      );
-      secondaryText.text = TextSpan(
-        text: segment.label,
-        style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
-      );
-      secondaryText.layout(maxWidth: 72);
-      final secondaryTextTop =
-          _headerPrimaryRowHeight +
-          ((_headerSecondaryRowHeight - secondaryText.height) / 2);
-      secondaryText.paint(canvas, Offset(dx + 6, secondaryTextTop));
-    }
-
-    canvas.drawLine(
-      Offset(0, _headerPrimaryRowHeight),
-      Offset(size.width, _headerPrimaryRowHeight),
-      primaryPaint,
-    );
-
-    for (final segment in geometry.primarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(
-        Offset(dx, _headerPrimaryRowHeight),
-        Offset(dx, size.height),
-        primaryPaint,
-      );
-    }
-
-    if (now.isAfter(geometry.start) && now.isBefore(geometry.end)) {
-      final nowDx = geometry.positionOf(now) * horizontalScale;
-      canvas.drawLine(
-        Offset(nowDx, 0),
-        Offset(nowDx, size.height),
-        Paint()
-          ..color = AppTheme.accentRed
-          ..strokeWidth = 1,
-      );
-      canvas.drawCircle(
-        Offset(nowDx, 32),
-        4,
-        Paint()..color = AppTheme.accentRed,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HeaderPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
-        oldDelegate.horizontalScale != horizontalScale ||
-        oldDelegate.now != now;
-  }
-}
-
-class _StickyPrimaryHeaderRow extends StatelessWidget {
-  const _StickyPrimaryHeaderRow({
-    required this.geometry,
-    required this.horizontalScale,
-    required this.scrollController,
-    required this.viewportWidth,
-  });
-
-  final TimelineGeometry geometry;
-  final double horizontalScale;
-  final ScrollController scrollController;
-  final double viewportWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: scrollController,
-        builder: (context, child) {
-          final scrollOffset = scrollController.hasClients
-              ? scrollController.offset
-              : 0.0;
-          final layouts = stickyPrimaryHeaderLayouts(
-            geometry: geometry,
-            horizontalScale: horizontalScale,
-            scrollOffset: scrollOffset,
-            viewportWidth: viewportWidth,
-          );
-          return Stack(
-            children: [
-              for (final layout in layouts)
-                Positioned(
-                  left: layout.left,
-                  top: 0,
-                  width: layout.width,
-                  height: _headerPrimaryRowHeight,
-                  child: ClipRect(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          left: _headerPrimaryLabelLeftPadding,
-                        ),
-                        child: Text(
-                          layout.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-@visibleForTesting
-class StickyPrimaryHeaderSegmentLayout {
-  const StickyPrimaryHeaderSegmentLayout({
-    required this.label,
-    required this.left,
-    required this.width,
-  });
-
-  final String label;
-  final double left;
-  final double width;
-}
-
-@visibleForTesting
-List<StickyPrimaryHeaderSegmentLayout> stickyPrimaryHeaderLayouts({
-  required TimelineGeometry geometry,
-  required double horizontalScale,
-  required double scrollOffset,
-  required double viewportWidth,
-}) {
-  if (viewportWidth <= 0 || geometry.primarySegments.isEmpty) {
-    return const [];
-  }
-
-  var activeSegmentIndex = 0;
-  for (var index = 0; index < geometry.primarySegments.length; index++) {
-    final segment = geometry.primarySegments[index];
-    final segmentStart = geometry.positionOf(segment.start) * horizontalScale;
-    if (segmentStart <= scrollOffset) {
-      activeSegmentIndex = index;
-      continue;
-    }
-    break;
-  }
-
-  final layouts = <StickyPrimaryHeaderSegmentLayout>[];
-
-  void addLayout({
-    required HeaderSegment segment,
-    required double left,
-    required double width,
-  }) {
-    if (width <= 0) {
-      return;
-    }
-    layouts.add(
-      StickyPrimaryHeaderSegmentLayout(
-        label: segment.label,
-        left: left,
-        width: width,
-      ),
-    );
-  }
-
-  final activeSegment = geometry.primarySegments[activeSegmentIndex];
-  final activeSegmentEnd =
-      geometry.positionOf(activeSegment.end) * horizontalScale;
-  addLayout(
-    segment: activeSegment,
-    left: 0,
-    width: math.min(viewportWidth, activeSegmentEnd - scrollOffset),
-  );
-
-  for (
-    var index = activeSegmentIndex + 1;
-    index < geometry.primarySegments.length;
-    index++
-  ) {
-    final segment = geometry.primarySegments[index];
-    final left =
-        geometry.positionOf(segment.start) * horizontalScale - scrollOffset;
-    if (left >= viewportWidth) {
-      break;
-    }
-    final right = math.min(
-      viewportWidth,
-      geometry.positionOf(segment.end) * horizontalScale - scrollOffset,
-    );
-    addLayout(segment: segment, left: left, width: right - left);
-  }
-
-  return layouts;
-}
-
-class _TimelineGridPainter extends CustomPainter {
-  const _TimelineGridPainter({
-    required this.geometry,
-    required this.laneCount,
-    required this.topInset,
-    required this.rowHeight,
-    required this.rowGap,
-    this.horizontalScale = 1,
-  });
-
-  final TimelineGeometry geometry;
-  final int laneCount;
-  final double topInset;
-  final double rowHeight;
-  final double rowGap;
-  final double horizontalScale;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
-
-    final primaryPaint = Paint()
-      ..color = AppTheme.border
-      ..strokeWidth = 1;
-    final secondaryPaint = Paint()
-      ..color = AppTheme.grid
-      ..strokeWidth = 1;
-    final lanePaint = Paint()
-      ..color = AppTheme.panelMuted
-      ..style = PaintingStyle.fill;
-
-    for (var lane = 0; lane < laneCount; lane++) {
-      final top = topInset + lane * (rowHeight + rowGap);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, top, size.width, rowHeight),
-          const Radius.circular(18),
-        ),
-        lanePaint,
-      );
-    }
-
-    for (final segment in geometry.secondarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), secondaryPaint);
-    }
-
-    for (final segment in geometry.primarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), primaryPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TimelineGridPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
-        oldDelegate.laneCount != laneCount ||
-        oldDelegate.topInset != topInset ||
-        oldDelegate.rowHeight != rowHeight ||
-        oldDelegate.rowGap != rowGap ||
-        oldDelegate.horizontalScale != horizontalScale;
-  }
-}
-
-class _VerticalHeaderPainter extends CustomPainter {
-  const _VerticalHeaderPainter({
-    required this.geometry,
-    required this.verticalScale,
-    required this.now,
-  });
-
-  final TimelineGeometry geometry;
-  final double verticalScale;
-  final DateTime now;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final primaryPaint = Paint()
-      ..color = AppTheme.border
-      ..strokeWidth = 1;
-    final secondaryPaint = Paint()
-      ..color = AppTheme.grid
-      ..strokeWidth = 1;
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
-
-    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
-
-    for (final segment in geometry.secondarySegments) {
-      final dy = geometry.positionOf(segment.start) * verticalScale;
-      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
-      textPainter.text = TextSpan(
-        text: segment.label,
-        style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
-      );
-      textPainter.layout(maxWidth: size.width - 20);
-      textPainter.paint(canvas, Offset(10, dy + 6));
-    }
-
-    for (final segment in geometry.primarySegments) {
-      final dy = geometry.positionOf(segment.start) * verticalScale;
-      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), primaryPaint);
-      textPainter.text = TextSpan(
-        text: segment.label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
-        ),
-      );
-      textPainter.layout(maxWidth: size.width - 20);
-      textPainter.paint(canvas, Offset(10, dy + 14));
-    }
-
-    if (now.isAfter(geometry.start) && now.isBefore(geometry.end)) {
-      final nowDy = geometry.positionOf(now) * verticalScale;
-      canvas.drawLine(
-        Offset(0, nowDy),
-        Offset(size.width, nowDy),
-        Paint()
-          ..color = AppTheme.accentRed
-          ..strokeWidth = 1,
-      );
-      canvas.drawCircle(
-        Offset(size.width - 8, nowDy),
-        4,
-        Paint()..color = AppTheme.accentRed,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _VerticalHeaderPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
-        oldDelegate.verticalScale != verticalScale ||
-        oldDelegate.now != now;
-  }
-}
-
-class _VerticalTimelineGridPainter extends CustomPainter {
-  const _VerticalTimelineGridPainter({
-    required this.geometry,
-    required this.laneCount,
-    required this.verticalScale,
-    required this.laneWidth,
-    required this.laneGap,
-    required this.laneInset,
-  });
-
-  final TimelineGeometry geometry;
-  final int laneCount;
-  final double verticalScale;
-  final double laneWidth;
-  final double laneGap;
-  final double laneInset;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
-
-    final primaryPaint = Paint()
-      ..color = AppTheme.border
-      ..strokeWidth = 1;
-    final secondaryPaint = Paint()
-      ..color = AppTheme.grid
-      ..strokeWidth = 1;
-    final lanePaint = Paint()
-      ..color = AppTheme.panelMuted
-      ..style = PaintingStyle.fill;
-
-    for (var lane = 0; lane < laneCount; lane++) {
-      final left = laneInset + lane * (laneWidth + laneGap);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, 0, laneWidth, size.height),
-          const Radius.circular(18),
-        ),
-        lanePaint,
-      );
-    }
-
-    for (final segment in geometry.secondarySegments) {
-      final dy = geometry.positionOf(segment.start) * verticalScale;
-      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
-    }
-
-    for (final segment in geometry.primarySegments) {
-      final dy = geometry.positionOf(segment.start) * verticalScale;
-      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), primaryPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _VerticalTimelineGridPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
-        oldDelegate.laneCount != laneCount ||
-        oldDelegate.verticalScale != verticalScale ||
-        oldDelegate.laneWidth != laneWidth ||
-        oldDelegate.laneGap != laneGap ||
-        oldDelegate.laneInset != laneInset;
-  }
-}
-
-class _TimelineTaskCard extends StatefulWidget {
-  const _TimelineTaskCard({
-    required this.occurrence,
-    required this.axis,
-    required this.onTap,
-    required this.onDelete,
-    required this.onMoveStart,
-    required this.onMoveUpdate,
-    required this.onMoveEnd,
-    required this.onMoveCancel,
-    required this.onResizeBegin,
-    required this.onResizeStart,
-    required this.onResizeEnd,
-    this.isPreview = false,
-    this.isDragging = false,
-  });
-
-  final CalendarOccurrence occurrence;
-  final Axis axis;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-  final VoidCallback onMoveStart;
-  final ValueChanged<Offset> onMoveUpdate;
-  final VoidCallback onMoveEnd;
-  final VoidCallback onMoveCancel;
-  final VoidCallback onResizeBegin;
-  final ValueChanged<double> onResizeStart;
-  final ValueChanged<double> onResizeEnd;
-  final bool isPreview;
-  final bool isDragging;
-
-  @override
-  State<_TimelineTaskCard> createState() => _TimelineTaskCardState();
-}
-
-class _TimelineTaskCardState extends State<_TimelineTaskCard> {
-  static const _dragStartDistance = 4.0;
-
-  int? _activePointer;
-  Offset? _pointerDownPosition;
-  Offset? _lastPointerPosition;
-  bool _dragStarted = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: widget.isPreview
-          ? MouseCursor.defer
-          : widget.isDragging
-          ? SystemMouseCursors.grabbing
-          : SystemMouseCursors.click,
-      child: Material(
-        color: Colors.transparent,
-        child: GestureDetector(
-          onSecondaryTapDown: widget.isPreview
-              ? null
-              : (details) {
-                  _showTaskMenu(context, details.globalPosition);
-                },
-          onLongPressStart: widget.isPreview
-              ? null
-              : (details) {
-                  _showTaskMenu(context, details.globalPosition);
-                },
-          child: Container(
-            decoration: BoxDecoration(
-              color: widget.isDragging
-                  ? AppTheme.neutralTask.withValues(alpha: 0.24)
-                  : AppTheme.neutralTask,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: widget.isPreview ? AppTheme.accentBlue : AppTheme.border,
-              ),
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.isPreview ? null : widget.onTap,
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: widget.isPreview
-                          ? null
-                          : _handlePointerDown,
-                      onPointerMove: widget.isPreview
-                          ? null
-                          : _handlePointerMove,
-                      onPointerUp: widget.isPreview ? null : _handlePointerUp,
-                      onPointerCancel: widget.isPreview
-                          ? null
-                          : _handlePointerCancel,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                        child: ClipRect(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                widget.occurrence.task.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.2,
-                                ),
-                              ),
-                              if (widget.occurrence.task.description.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    widget.occurrence.task.description,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.textSecondary,
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Align(
-                  alignment: widget.axis == Axis.horizontal
-                      ? Alignment.centerLeft
-                      : Alignment.topCenter,
-                  child: _ResizeHandle(
-                    onDragStart: widget.onResizeBegin,
-                    onDrag: widget.onResizeStart,
-                    alignment: widget.axis == Axis.horizontal
-                        ? Alignment.centerLeft
-                        : Alignment.topCenter,
-                    axis: widget.axis,
-                  ),
-                ),
-                Align(
-                  alignment: widget.axis == Axis.horizontal
-                      ? Alignment.centerRight
-                      : Alignment.bottomCenter,
-                  child: _ResizeHandle(
-                    onDragStart: widget.onResizeBegin,
-                    onDrag: widget.onResizeEnd,
-                    alignment: widget.axis == Axis.horizontal
-                        ? Alignment.centerRight
-                        : Alignment.bottomCenter,
-                    axis: widget.axis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _handlePointerDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.mouse ||
-        event.buttons != kPrimaryMouseButton) {
-      return;
-    }
-    _activePointer = event.pointer;
-    _pointerDownPosition = event.position;
-    _lastPointerPosition = event.position;
-    _dragStarted = false;
-  }
-
-  void _handlePointerMove(PointerMoveEvent event) {
-    if (_activePointer != event.pointer || _lastPointerPosition == null) {
-      return;
-    }
-
-    final delta = event.position - _lastPointerPosition!;
-    if (!_dragStarted) {
-      final totalDistance =
-          (event.position - _pointerDownPosition!).distanceSquared;
-      if (totalDistance < _dragStartDistance * _dragStartDistance) {
-        return;
-      }
-      _dragStarted = true;
-      widget.onMoveStart();
-    }
-
-    widget.onMoveUpdate(delta);
-    _lastPointerPosition = event.position;
-  }
-
-  void _handlePointerUp(PointerUpEvent event) {
-    if (_activePointer != event.pointer) {
-      return;
-    }
-    if (_dragStarted) {
-      widget.onMoveEnd();
-    }
-    _resetPointerState();
-  }
-
-  void _handlePointerCancel(PointerCancelEvent event) {
-    if (_activePointer != event.pointer) {
-      return;
-    }
-    if (_dragStarted) {
-      widget.onMoveCancel();
-    }
-    _resetPointerState();
-  }
-
-  void _resetPointerState() {
-    _activePointer = null;
-    _pointerDownPosition = null;
-    _lastPointerPosition = null;
-    _dragStarted = false;
-  }
-
-  Future<void> _showTaskMenu(
-    BuildContext context,
-    Offset globalPosition,
-  ) async {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<_TaskCardAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1),
-        Offset.zero & overlay.size,
-      ),
-      items: const [
-        PopupMenuItem<_TaskCardAction>(
-          value: _TaskCardAction.edit,
-          child: Text('Edit'),
-        ),
-        PopupMenuItem<_TaskCardAction>(
-          value: _TaskCardAction.delete,
-          child: Text('Delete'),
-        ),
-      ],
-    );
-
-    switch (action) {
-      case _TaskCardAction.edit:
-        widget.onTap();
-      case _TaskCardAction.delete:
-        widget.onDelete();
-      case null:
-        break;
-    }
-  }
-}
-
-enum _TaskCardAction { edit, delete }
-
-class _ResizeHandle extends StatefulWidget {
-  const _ResizeHandle({
-    required this.onDragStart,
-    required this.onDrag,
-    required this.alignment,
-    required this.axis,
-  });
-
-  final VoidCallback onDragStart;
-  final ValueChanged<double> onDrag;
-  final Alignment alignment;
-  final Axis axis;
-
-  @override
-  State<_ResizeHandle> createState() => _ResizeHandleState();
-}
-
-class _ResizeHandleState extends State<_ResizeHandle> {
-  double _accumulated = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: widget.axis == Axis.horizontal
-          ? SystemMouseCursors.resizeColumn
-          : SystemMouseCursors.resizeRow,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onHorizontalDragStart: widget.axis == Axis.horizontal
-            ? (_) {
-                _accumulated = 0;
-                widget.onDragStart();
-              }
-            : null,
-        onHorizontalDragUpdate: widget.axis == Axis.horizontal
-            ? (details) {
-                _accumulated += details.delta.dx;
-                widget.onDrag(_accumulated);
-              }
-            : null,
-        onHorizontalDragEnd: widget.axis == Axis.horizontal
-            ? (_) => _accumulated = 0
-            : null,
-        onVerticalDragStart: widget.axis == Axis.vertical
-            ? (_) {
-                _accumulated = 0;
-                widget.onDragStart();
-              }
-            : null,
-        onVerticalDragUpdate: widget.axis == Axis.vertical
-            ? (details) {
-                _accumulated += details.delta.dy;
-                widget.onDrag(_accumulated);
-              }
-            : null,
-        onVerticalDragEnd: widget.axis == Axis.vertical
-            ? (_) => _accumulated = 0
-            : null,
-        child: SizedBox(
-          width: widget.axis == Axis.horizontal ? 16 : double.infinity,
-          height: widget.axis == Axis.vertical ? 16 : double.infinity,
-          child: Align(alignment: widget.alignment, child: const _ResizeGrip()),
-        ),
-      ),
-    );
-  }
-}
-
-class _ResizeGrip extends StatelessWidget {
-  const _ResizeGrip();
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: 0.28,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.textSecondary,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: SizedBox(
-          width: 3,
-          height: 18,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(
-                3,
-                (_) => Container(
-                  width: 3,
-                  height: 3,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.textSecondary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-@visibleForTesting
-class OccupiedTaskLane {
-  const OccupiedTaskLane({
-    required this.lane,
-    required this.start,
-    required this.end,
-    this.taskTitle,
-    this.instanceId,
-  });
-
-  final int lane;
-  final DateTime start;
-  final DateTime end;
-  final String? taskTitle;
-  final String? instanceId;
-}
-
-@visibleForTesting
-class ResolvedTaskDropCandidate {
-  const ResolvedTaskDropCandidate({
-    required this.lane,
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-    required this.start,
-    required this.end,
-    required this.isValid,
-    this.invalidReason,
-  });
-
-  final int lane;
-  final double left;
-  final double top;
-  final double width;
-  final double height;
-  final DateTime start;
-  final DateTime end;
-  final bool isValid;
-  final String? invalidReason;
-}
-
-@visibleForTesting
-ResolvedTaskDropCandidate resolveTaskDropCandidate({
-  required CalendarOccurrence occurrence,
-  required double previewLeft,
-  required double previewTop,
-  required double width,
-  required double horizontalScale,
-  required TimelineGeometry geometry,
-  required double timelineWidth,
-  required double topInset,
-  required double rowHeight,
-  required double rowGap,
-  required List<OccupiedTaskLane> occupiedLanes,
-}) {
-  final maxLeft = math.max(0.0, timelineWidth - width);
-  final left = previewLeft.clamp(0.0, maxLeft).toDouble();
-  final laneExtent = rowHeight + rowGap;
-  final hoveredLane = math.max(
-    0,
-    ((previewTop - topInset + rowHeight / 2) / laneExtent).floor(),
-  );
-  final candidateTop = topInset + hoveredLane * laneExtent;
-  final candidateStart = geometry.snap(
-    geometry.dateTimeForOffset(left / horizontalScale),
-  );
-  final candidateEnd = candidateStart.add(occurrence.duration);
-  OccupiedTaskLane? collision;
-  final overlaps = occupiedLanes.any((item) {
-    if (item.lane != hoveredLane) {
-      return false;
-    }
-    final overlapped =
-        candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
-    if (overlapped) {
-      collision = item;
-    }
-    return overlapped;
-  });
-  final intersectsLoadedRange =
-      candidateEnd.isAfter(geometry.start) &&
-      candidateStart.isBefore(geometry.end);
-  final invalidReason = !intersectsLoadedRange
-      ? 'out-of-range visible=${geometry.start}..${geometry.end}'
-      : overlaps
-      ? 'overlap lane=$hoveredLane '
-            'with="${collision?.taskTitle ?? 'unknown'}" '
-            'instance=${collision?.instanceId ?? 'unknown'} '
-            'range=${collision?.start} -> ${collision?.end}'
-      : null;
-
-  return ResolvedTaskDropCandidate(
-    lane: hoveredLane,
-    left: geometry.positionOf(candidateStart) * horizontalScale,
-    top: candidateTop,
-    width: width,
-    height: rowHeight,
-    start: candidateStart,
-    end: candidateEnd,
-    isValid: intersectsLoadedRange && !overlaps,
-    invalidReason: invalidReason,
-  );
-}
-
-@visibleForTesting
-ResolvedTaskDropCandidate resolveVerticalTaskDropCandidate({
-  required CalendarOccurrence occurrence,
-  required double previewLeft,
-  required double previewTop,
-  required double width,
-  required double height,
-  required double verticalScale,
-  required TimelineGeometry geometry,
-  required double timelineHeight,
-  required double laneWidth,
-  required double laneGap,
-  required List<OccupiedTaskLane> occupiedLanes,
-}) {
-  final laneExtent = laneWidth + laneGap;
-  final hoveredLane = math.max(
-    0,
-    ((previewLeft - _verticalLaneInset + laneWidth / 2) / laneExtent).floor(),
-  );
-  final candidateLeft = _verticalLaneInset + hoveredLane * laneExtent;
-  final maxTop = math.max(0.0, timelineHeight - height);
-  final top = previewTop.clamp(0.0, maxTop).toDouble();
-  final candidateStart = geometry.snap(
-    geometry.dateTimeForOffset(top / verticalScale),
-  );
-  final candidateEnd = candidateStart.add(occurrence.duration);
-  OccupiedTaskLane? collision;
-  final overlaps = occupiedLanes.any((item) {
-    if (item.lane != hoveredLane) {
-      return false;
-    }
-    final overlapped =
-        candidateStart.isBefore(item.end) && candidateEnd.isAfter(item.start);
-    if (overlapped) {
-      collision = item;
-    }
-    return overlapped;
-  });
-  final intersectsLoadedRange =
-      candidateEnd.isAfter(geometry.start) &&
-      candidateStart.isBefore(geometry.end);
-  final invalidReason = !intersectsLoadedRange
-      ? 'out-of-range visible=${geometry.start}..${geometry.end}'
-      : overlaps
-      ? 'overlap lane=$hoveredLane '
-            'with="${collision?.taskTitle ?? 'unknown'}" '
-            'instance=${collision?.instanceId ?? 'unknown'} '
-            'range=${collision?.start} -> ${collision?.end}'
-      : null;
-
-  return ResolvedTaskDropCandidate(
-    lane: hoveredLane,
-    left: candidateLeft,
-    top: geometry.positionOf(candidateStart) * verticalScale,
-    width: width,
-    height: height,
-    start: candidateStart,
-    end: candidateEnd,
-    isValid: intersectsLoadedRange && !overlaps,
-    invalidReason: invalidReason,
-  );
-}
-
-class _PositionedOccurrence {
-  const _PositionedOccurrence({
-    required this.occurrence,
-    required this.lane,
-    required this.left,
-    required this.width,
-  });
-
-  final CalendarOccurrence occurrence;
-  final int lane;
-  final double left;
-  final double width;
-
-  _PositionedOccurrence copyWith({
-    CalendarOccurrence? occurrence,
-    int? lane,
-    double? left,
-    double? width,
-  }) {
-    return _PositionedOccurrence(
-      occurrence: occurrence ?? this.occurrence,
-      lane: lane ?? this.lane,
-      left: left ?? this.left,
-      width: width ?? this.width,
-    );
-  }
-}
-
-class _TaskDragSession {
-  const _TaskDragSession({
-    required this.occurrence,
-    required this.width,
-    required this.height,
-    required this.originLeft,
-    required this.originTop,
-    required this.previewLeft,
-    required this.previewTop,
-  });
-
-  final CalendarOccurrence occurrence;
-  final double width;
-  final double height;
-  final double originLeft;
-  final double originTop;
-  final double previewLeft;
-  final double previewTop;
-
-  _TaskDragSession copyWith({double? previewLeft, double? previewTop}) {
-    return _TaskDragSession(
-      occurrence: occurrence,
-      width: width,
-      height: height,
-      originLeft: originLeft,
-      originTop: originTop,
-      previewLeft: previewLeft ?? this.previewLeft,
-      previewTop: previewTop ?? this.previewTop,
-    );
-  }
-}
-
-class _TaskDropCandidate {
-  const _TaskDropCandidate({
-    required this.lane,
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-    required this.start,
-    required this.end,
-    required this.isValid,
-    this.invalidReason,
-  });
-
-  final int lane;
-  final double left;
-  final double top;
-  final double width;
-  final double height;
-  final DateTime start;
-  final DateTime end;
-  final bool isValid;
-  final String? invalidReason;
 }
