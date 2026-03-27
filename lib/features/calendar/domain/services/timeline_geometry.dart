@@ -7,6 +7,36 @@ import 'package:task_manager_app/features/calendar/domain/entities/calendar_view
 const timelineDefaultBufferedPageCount = 1;
 const timelineInteractiveBufferedPageCount = 6;
 
+double timelinePixelsPerMinuteForMode(CalendarViewMode mode) {
+  switch (mode) {
+    case CalendarViewMode.hours:
+      return 3.2;
+    case CalendarViewMode.day:
+      return 2.0;
+    case CalendarViewMode.week:
+      return 0.18;
+    case CalendarViewMode.month:
+      return 0.07;
+    case CalendarViewMode.year:
+      return 0.0085;
+  }
+}
+
+double timelinePixelsPerMinuteForZoomLevel(double zoomLevel) {
+  final clamped = clampCalendarZoomLevel(zoomLevel);
+  final lowerIndex = clamped.floor();
+  final upperIndex = clamped.ceil();
+  final lowerMode = CalendarViewMode.values[lowerIndex];
+  final upperMode = CalendarViewMode.values[upperIndex];
+  final lowerValue = timelinePixelsPerMinuteForMode(lowerMode);
+  final upperValue = timelinePixelsPerMinuteForMode(upperMode);
+  if (lowerIndex == upperIndex) {
+    return lowerValue;
+  }
+  final t = clamped - lowerIndex;
+  return lowerValue + (upperValue - lowerValue) * t;
+}
+
 Duration timelineTaskSnapStepForMode(CalendarViewMode mode) {
   switch (mode) {
     case CalendarViewMode.hours:
@@ -144,7 +174,7 @@ class TimelineGeometry {
           slot: const Duration(minutes: 15),
           minLabelStep: const Duration(minutes: 15),
           label: currentPage.label,
-          pixelsPerMinute: 3.2,
+          pixelsPerMinute: timelinePixelsPerMinuteForMode(mode),
           primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
           currentPrimarySegments: _daySegments(
             currentPage.start,
@@ -168,7 +198,7 @@ class TimelineGeometry {
           slot: const Duration(minutes: 15),
           minLabelStep: const Duration(hours: 1),
           label: currentPage.label,
-          pixelsPerMinute: 2.0,
+          pixelsPerMinute: timelinePixelsPerMinuteForMode(mode),
           primarySegments: _daySegments(start, end, DateFormat('MMMM d, y')),
           currentPrimarySegments: _daySegments(
             currentPage.start,
@@ -192,7 +222,7 @@ class TimelineGeometry {
           slot: const Duration(hours: 1),
           minLabelStep: const Duration(days: 1),
           label: currentPage.label,
-          pixelsPerMinute: 0.18,
+          pixelsPerMinute: timelinePixelsPerMinuteForMode(mode),
           primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
           currentPrimarySegments: _monthSegments(
             currentPage.start,
@@ -216,7 +246,7 @@ class TimelineGeometry {
           slot: const Duration(days: 1),
           minLabelStep: const Duration(days: 1),
           label: currentPage.label,
-          pixelsPerMinute: 0.07,
+          pixelsPerMinute: timelinePixelsPerMinuteForMode(mode),
           primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
           currentPrimarySegments: _monthSegments(
             currentPage.start,
@@ -240,7 +270,7 @@ class TimelineGeometry {
           slot: const Duration(days: 1),
           minLabelStep: const Duration(days: 30),
           label: currentPage.label,
-          pixelsPerMinute: 0.0085,
+          pixelsPerMinute: timelinePixelsPerMinuteForMode(mode),
           primarySegments: _monthSegments(start, end, DateFormat('MMMM y')),
           currentPrimarySegments: _monthSegments(
             currentPage.start,

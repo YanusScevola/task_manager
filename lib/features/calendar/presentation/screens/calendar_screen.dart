@@ -55,9 +55,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   final Map<String, int> _resolvedLanesByInstance = {};
   List<_PositionedOccurrence> _latestVisiblePositioned = const [];
   double _latestHorizontalScale = 1;
+  double _latestTimelineWidth = 0;
+  double _latestLeadingInset = 0;
   double _timelineViewportWidth = 0;
   String? _lastLayoutLogSignature;
   String? _lastDropCandidateLogSignature;
+  String? _lastZoomBuildLogSignature;
+  String? _lastZoomFlowLogSignature;
 
   @override
   void initState() {
@@ -150,6 +154,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         );
   }
 
+  ({double leading, double trailing}) _timelineHorizontalInsets(
+    TimelineGeometry geometry,
+    double horizontalScale,
+  ) {
+    return (leading: 0, trailing: 0);
+  }
+
   void _maybeRepaginate() {
     final geometry = _latestGeometry;
     if (geometry == null || !_bodyHorizontalController.hasClients) {
@@ -195,6 +206,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final newScale = _timelineHorizontalScale(
         newGeometry,
         _timelineViewportWidth,
+        ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
       final delta = newGeometry.positionOf(edgeDate) * newScale - oldEdgePixel;
 
@@ -226,6 +238,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final horizontalScale = _timelineHorizontalScale(
         geometry,
         _timelineViewportWidth,
+        ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
       _jumpToOffsets(
         horizontalOffset: geometry.currentPageStartOffset * horizontalScale,
@@ -251,6 +264,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final horizontalScale = _timelineHorizontalScale(
         geometry,
         _timelineViewportWidth,
+        ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
       final viewportDimension =
           _bodyHorizontalController.position.viewportDimension;
@@ -265,6 +279,115 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         persist: persist,
       );
     });
+  }
+
+  void _handleZoomLevelChanged(double zoomLevel) {
+    final geometry = _latestGeometry;
+    if (geometry == null || !_bodyHorizontalController.hasClients) {
+      if (kDebugMode) {
+        debugPrint(
+          '[calendar.zoom.skip] requested=${_formatLogDouble(zoomLevel, 3)} '
+          'reason=${geometry == null ? 'no-geometry' : 'no-horizontal-clients'}',
+        );
+      }
+      ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
+      return;
+    }
+    final viewportDimension =
+        _bodyHorizontalController.position.viewportDimension;
+    if (viewportDimension <= 0) {
+      if (kDebugMode) {
+        debugPrint(
+          '[calendar.zoom.skip] requested=${_formatLogDouble(zoomLevel, 3)} '
+          'reason=zero-viewport',
+        );
+      }
+      ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
+      return;
+    }
+    final centerOffset =
+        _bodyHorizontalController.offset + viewportDimension / 2;
+    final contentCenterOffset = (centerOffset - _latestLeadingInset).clamp(
+      0.0,
+      _latestTimelineWidth,
+    );
+    final centerDate = geometry.dateTimeForOffset(
+      contentCenterOffset / _latestHorizontalScale,
+    );
+    final currentBodyOffset = _bodyHorizontalController.offset;
+    final currentHeaderOffset = _headerScrollController.hasClients
+        ? _headerScrollController.offset
+        : 0.0;
+    _logZoomFlow(
+      phase: 'input',
+      requestedZoomLevel: zoomLevel,
+      geometry: geometry,
+      viewportDimension: viewportDimension,
+      bodyOffset: currentBodyOffset,
+      headerOffset: currentHeaderOffset,
+      horizontalScale: _latestHorizontalScale,
+      timelineWidth: _latestTimelineWidth,
+      focusDate: centerDate,
+    );
+
+    ref.read(calendarControllerProvider.notifier).setZoomLevel(zoomLevel);
+    final newGeometry = ref.read(timelineGeometryProvider);
+    final newZoomLevel = ref
+        .read(calendarControllerProvider)
+        .viewport
+        .zoomLevel;
+    final newScale = _timelineHorizontalScale(
+      newGeometry,
+      _timelineViewportWidth,
+      newZoomLevel,
+    );
+    final newInsets = _timelineHorizontalInsets(newGeometry, newScale);
+    final targetOffset =
+        newInsets.leading +
+        newGeometry.positionOf(centerDate) * newScale -
+        viewportDimension / 2;
+    _logZoomFlow(
+      phase: 'apply',
+      requestedZoomLevel: newZoomLevel,
+      geometry: newGeometry,
+      viewportDimension: viewportDimension,
+      bodyOffset: currentBodyOffset,
+      headerOffset: currentHeaderOffset,
+      horizontalScale: newScale,
+      timelineWidth: newGeometry.width * newScale,
+      focusDate: centerDate,
+      targetOffset: targetOffset,
+    );
+
+    final delta = targetOffset - currentBodyOffset;
+    if (delta.abs() > 0.5) {
+      _suppressScrollHandlers = true;
+      try {
+        _bodyHorizontalController.position.correctBy(delta);
+        if (_headerScrollController.hasClients) {
+          _headerScrollController.position.correctBy(
+            targetOffset - currentHeaderOffset,
+          );
+        }
+      } finally {
+        _suppressScrollHandlers = false;
+      }
+      _persistViewportOffsets();
+      _logZoomFlow(
+        phase: 'corrected',
+        requestedZoomLevel: newZoomLevel,
+        geometry: newGeometry,
+        viewportDimension: viewportDimension,
+        bodyOffset: _bodyHorizontalController.offset,
+        headerOffset: _headerScrollController.hasClients
+            ? _headerScrollController.offset
+            : 0.0,
+        horizontalScale: newScale,
+        timelineWidth: newGeometry.width * newScale,
+        focusDate: centerDate,
+        targetOffset: targetOffset,
+      );
+    }
   }
 
   void _jumpToOffsets({
@@ -308,6 +431,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final selectedMode = ref.watch(
       calendarControllerProvider.select((state) => state.viewport.viewMode),
     );
+    final zoomLevel = ref.watch(
+      calendarControllerProvider.select((state) => state.viewport.zoomLevel),
+    );
     final syncInProgress = ref.watch(
       calendarControllerProvider.select((state) => state.syncInProgress),
     );
@@ -339,6 +465,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     _CalendarTopBar(
                       geometry: geometry,
                       selectedMode: selectedMode,
+                      zoomLevel: zoomLevel,
                       syncInProgress: syncInProgress,
                       onPrevious: () {
                         ref
@@ -358,11 +485,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             .goToToday();
                         _alignNowIndicatorToCenter();
                       },
-                      onModeSelected: (mode) {
-                        ref
-                            .read(calendarControllerProvider.notifier)
-                            .setViewMode(mode);
-                        _alignToCurrentPageStart();
+                      onZoomChanged: (value) {
+                        _handleZoomLevelChanged(value);
                       },
                       onSourcesTap: () {
                         final sources =
@@ -401,6 +525,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               geometry,
                               occurrences,
                               repository,
+                              zoomLevel,
                             ),
                             loading: () => const Center(
                               child: CircularProgressIndicator(),
@@ -428,6 +553,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     TimelineGeometry geometry,
     List<CalendarOccurrence> occurrences,
     CalendarRepository repository,
+    double zoomLevel,
   ) {
     final draggedOccurrenceId = _activeTaskDrag?.occurrence.instanceId;
     final scrollBehavior = _timelineScrollBehavior(
@@ -455,11 +581,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         final horizontalScale = _timelineHorizontalScale(
           geometry,
           timelineViewportWidth,
+          zoomLevel,
         );
         final timelineWidth = geometry.width * horizontalScale;
         _latestGeometry = geometry;
         _latestHorizontalScale = horizontalScale;
+        _latestTimelineWidth = timelineWidth;
+        _latestLeadingInset = 0;
         _timelineViewportWidth = timelineViewportWidth;
+        _logZoomBuild(
+          geometry: geometry,
+          zoomLevel: zoomLevel,
+          horizontalScale: horizontalScale,
+          timelineWidth: timelineWidth,
+        );
 
         return Column(
           children: [
@@ -865,6 +1000,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final horizontalScale = _timelineHorizontalScale(
         geometry,
         _timelineViewportWidth,
+        ref.read(calendarControllerProvider).viewport.zoomLevel,
       );
       final viewportDimension =
           _bodyHorizontalController.position.viewportDimension;
@@ -1332,11 +1468,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   double _timelineHorizontalScale(
     TimelineGeometry geometry,
     double viewportWidth,
+    double zoomLevel,
   ) {
-    if (viewportWidth <= 0 || geometry.width >= viewportWidth) {
-      return 1;
+    final zoomScale =
+        timelinePixelsPerMinuteForZoomLevel(zoomLevel) /
+        geometry.pixelsPerMinute;
+    if (viewportWidth <= 0) {
+      return zoomScale;
     }
-    return viewportWidth / geometry.width;
+    final fitScale = geometry.width >= viewportWidth
+        ? 1.0
+        : viewportWidth / geometry.width;
+    return fitScale * zoomScale;
   }
 
   ScrollBehavior _timelineScrollBehavior({required bool scrollEnabled}) {
@@ -1365,6 +1508,96 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return '[${occurrence.instanceId}] "${occurrence.task.title}" '
         '${_formatLogDateTime(occurrence.start)} -> ${_formatLogDateTime(occurrence.end)} '
         'taskLane=$lane';
+  }
+
+  String _formatLogDouble(double value, [int fractionDigits = 2]) {
+    return value.toStringAsFixed(fractionDigits);
+  }
+
+  void _logZoomFlow({
+    required String phase,
+    required double requestedZoomLevel,
+    required TimelineGeometry geometry,
+    required double viewportDimension,
+    required double bodyOffset,
+    required double headerOffset,
+    required double horizontalScale,
+    required double timelineWidth,
+    required DateTime focusDate,
+    double? targetOffset,
+  }) {
+    if (!kDebugMode) {
+      return;
+    }
+    final signature = [
+      phase,
+      geometry.mode.name,
+      _formatLogDouble(requestedZoomLevel, 3),
+      _formatLogDouble(viewportDimension, 1),
+      _formatLogDouble(bodyOffset, 1),
+      _formatLogDouble(headerOffset, 1),
+      _formatLogDouble(horizontalScale, 4),
+      _formatLogDouble(timelineWidth, 1),
+      focusDate.toIso8601String(),
+      if (targetOffset != null) _formatLogDouble(targetOffset, 1),
+    ].join('|');
+    if (_lastZoomFlowLogSignature == signature) {
+      return;
+    }
+    _lastZoomFlowLogSignature = signature;
+    debugPrint(
+      '[calendar.zoom.$phase] '
+      'mode=${geometry.mode.name} '
+      'requested=${_formatLogDouble(requestedZoomLevel, 3)} '
+      'viewport=${_formatLogDouble(viewportDimension, 1)} '
+      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
+      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
+      'scale=${_formatLogDouble(horizontalScale, 4)} '
+      'timelineWidth=${_formatLogDouble(timelineWidth, 1)} '
+      'focus=${_formatLogDateTime(focusDate)}'
+      '${targetOffset == null ? '' : ' targetOffset=${_formatLogDouble(targetOffset, 1)}'}',
+    );
+  }
+
+  void _logZoomBuild({
+    required TimelineGeometry geometry,
+    required double zoomLevel,
+    required double horizontalScale,
+    required double timelineWidth,
+  }) {
+    if (!kDebugMode) {
+      return;
+    }
+    final bodyOffset = _bodyHorizontalController.hasClients
+        ? _bodyHorizontalController.offset
+        : 0.0;
+    final headerOffset = _headerScrollController.hasClients
+        ? _headerScrollController.offset
+        : 0.0;
+    final signature = [
+      geometry.mode.name,
+      _formatLogDouble(zoomLevel, 3),
+      _formatLogDouble(horizontalScale, 4),
+      _formatLogDouble(timelineWidth, 1),
+      _formatLogDouble(bodyOffset, 1),
+      _formatLogDouble(headerOffset, 1),
+      geometry.start.toIso8601String(),
+      geometry.end.toIso8601String(),
+    ].join('|');
+    if (_lastZoomBuildLogSignature == signature) {
+      return;
+    }
+    _lastZoomBuildLogSignature = signature;
+    debugPrint(
+      '[calendar.zoom.build] '
+      'mode=${geometry.mode.name} '
+      'zoom=${_formatLogDouble(zoomLevel, 3)} '
+      'scale=${_formatLogDouble(horizontalScale, 4)} '
+      'timelineWidth=${_formatLogDouble(timelineWidth, 1)} '
+      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
+      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
+      'visible=${_formatLogDateTime(geometry.start)} -> ${_formatLogDateTime(geometry.end)}',
+    );
   }
 
   void _logCalendarLayout(
@@ -1479,21 +1712,23 @@ class _CalendarTopBar extends StatelessWidget {
   const _CalendarTopBar({
     required this.geometry,
     required this.selectedMode,
+    required this.zoomLevel,
     required this.syncInProgress,
     required this.onPrevious,
     required this.onNext,
     required this.onToday,
-    required this.onModeSelected,
+    required this.onZoomChanged,
     required this.onSourcesTap,
   });
 
   final TimelineGeometry geometry;
   final CalendarViewMode selectedMode;
+  final double zoomLevel;
   final bool syncInProgress;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onToday;
-  final ValueChanged<CalendarViewMode> onModeSelected;
+  final ValueChanged<double> onZoomChanged;
   final VoidCallback onSourcesTap;
 
   @override
@@ -1542,25 +1777,82 @@ class _CalendarTopBar extends StatelessWidget {
       runSpacing: 12,
       children: [
         Container(
-          padding: const EdgeInsets.all(6),
+          constraints: BoxConstraints(
+            minWidth: isCompact ? 280 : 360,
+            maxWidth: isCompact ? 420 : 360,
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           decoration: BoxDecoration(
             color: AppTheme.panel,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: AppTheme.border),
           ),
-          child: SegmentedButton<CalendarViewMode>(
-            showSelectedIcon: false,
-            segments: CalendarViewMode.values
-                .map(
-                  (mode) => ButtonSegment(value: mode, label: Text(mode.label)),
-                )
-                .toList(),
-            selected: {selectedMode},
-            onSelectionChanged: (selection) {
-              if (selection.isNotEmpty) {
-                onModeSelected(selection.first);
-              }
-            },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    'Zoom',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    selectedMode.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 6,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 8,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 14,
+                  ),
+                ),
+                child: Slider(
+                  value: zoomLevel,
+                  min: 0,
+                  max: (CalendarViewMode.values.length - 1).toDouble(),
+                  divisions: 480,
+                  label: selectedMode.label,
+                  onChanged: onZoomChanged,
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      'Hours',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    Spacer(),
+                    Text(
+                      'Year',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         FilledButton.tonalIcon(

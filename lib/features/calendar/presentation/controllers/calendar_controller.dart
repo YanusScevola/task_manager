@@ -127,6 +127,7 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
            viewport: CalendarViewportState(
              viewMode: CalendarViewMode.week,
              anchorDate: DateTime.now(),
+             zoomLevel: CalendarViewMode.week.index.toDouble(),
            ),
            pages: _initialPagesForAnchor(CalendarViewMode.week, DateTime.now()),
            currentPageIndex: timelineInteractiveBufferedPageCount,
@@ -161,11 +162,37 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   void setViewMode(CalendarViewMode mode) {
     final anchorDate = state.viewport.anchorDate;
     state = state.copyWith(
-      viewport: state.viewport.copyWith(viewMode: mode, anchorDate: anchorDate),
+      viewport: state.viewport.copyWith(
+        viewMode: mode,
+        anchorDate: anchorDate,
+        zoomLevel: mode.index.toDouble(),
+      ),
       pages: _initialPagesForAnchor(mode, anchorDate),
       currentPageIndex: timelineInteractiveBufferedPageCount,
     );
     _persist();
+  }
+
+  void setZoomLevel(double zoomLevel) {
+    final clampedZoom = clampCalendarZoomLevel(zoomLevel);
+    final targetMode = calendarViewModeForZoomLevel(clampedZoom);
+    final anchorDate = state.viewport.anchorDate;
+    if (targetMode != state.viewport.viewMode) {
+      state = state.copyWith(
+        viewport: state.viewport.copyWith(
+          viewMode: targetMode,
+          anchorDate: anchorDate,
+          zoomLevel: clampedZoom,
+        ),
+        pages: _initialPagesForAnchor(targetMode, anchorDate),
+        currentPageIndex: timelineInteractiveBufferedPageCount,
+      );
+    } else {
+      state = state.copyWith(
+        viewport: state.viewport.copyWith(zoomLevel: clampedZoom),
+      );
+    }
+    _scheduleOffsetPersist();
   }
 
   void goToToday() {

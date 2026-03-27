@@ -16,3 +16,13 @@ enum CalendarViewMode {
     );
   }
 }
+
+double clampCalendarZoomLevel(double zoomLevel) {
+  return zoomLevel.clamp(0.0, (CalendarViewMode.values.length - 1).toDouble());
+}
+
+CalendarViewMode calendarViewModeForZoomLevel(double zoomLevel) {
+  final clamped = clampCalendarZoomLevel(zoomLevel);
+  final index = clamped.floor().clamp(0, CalendarViewMode.values.length - 1);
+  return CalendarViewMode.values[index];
+}

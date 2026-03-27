@@ -12,6 +12,7 @@ final calendarPreferencesStoreProvider = Provider<CalendarPreferencesStore>((
 
 class CalendarPreferencesStore {
   static const _viewModeKey = 'calendar.viewMode';
+  static const _zoomKey = 'calendar.zoom';
   static const _anchorKey = 'calendar.anchor';
   static const _horizontalOffsetKey = 'calendar.hOffset';
   static const _verticalOffsetKey = 'calendar.vOffset';
@@ -25,6 +26,9 @@ class CalendarPreferencesStore {
     final anchorDate = anchorMillis == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(anchorMillis);
+    final zoomLevel = clampCalendarZoomLevel(
+      prefs.getDouble(_zoomKey) ?? mode.index.toDouble(),
+    );
     final geometry = TimelineGeometry.fromAnchor(
       mode,
       anchorDate,
@@ -37,6 +41,7 @@ class CalendarPreferencesStore {
     return CalendarViewportState(
       viewMode: mode,
       anchorDate: anchorDate,
+      zoomLevel: zoomLevel,
       horizontalOffset: horizontalOffset,
       verticalOffset: verticalOffset,
     );
@@ -45,6 +50,7 @@ class CalendarPreferencesStore {
   Future<void> save(CalendarViewportState state) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_viewModeKey, state.viewMode.name);
+    await prefs.setDouble(_zoomKey, state.zoomLevel);
     await prefs.setInt(_anchorKey, state.anchorDate.millisecondsSinceEpoch);
     await prefs.setDouble(_horizontalOffsetKey, state.horizontalOffset);
     await prefs.setDouble(_verticalOffsetKey, state.verticalOffset);
