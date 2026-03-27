@@ -2073,6 +2073,7 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
                   child: _ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeStart,
+                    alignment: Alignment.centerLeft,
                   ),
                 ),
                 Align(
@@ -2080,6 +2081,7 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
                   child: _ResizeHandle(
                     onDragStart: widget.onResizeBegin,
                     onDrag: widget.onResizeEnd,
+                    alignment: Alignment.centerRight,
                   ),
                 ),
               ],
@@ -2185,10 +2187,15 @@ class _TimelineTaskCardState extends State<_TimelineTaskCard> {
 enum _TaskCardAction { edit, delete }
 
 class _ResizeHandle extends StatefulWidget {
-  const _ResizeHandle({required this.onDragStart, required this.onDrag});
+  const _ResizeHandle({
+    required this.onDragStart,
+    required this.onDrag,
+    required this.alignment,
+  });
 
   final VoidCallback onDragStart;
   final ValueChanged<double> onDrag;
+  final Alignment alignment;
 
   @override
   State<_ResizeHandle> createState() => _ResizeHandleState();
@@ -2212,7 +2219,48 @@ class _ResizeHandleState extends State<_ResizeHandle> {
           widget.onDrag(_accumulated);
         },
         onHorizontalDragEnd: (_) => _accumulated = 0,
-        child: Container(width: 16, alignment: Alignment.center),
+        child: SizedBox(
+          width: 16,
+          child: Align(alignment: widget.alignment, child: const _ResizeGrip()),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResizeGrip extends StatelessWidget {
+  const _ResizeGrip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: 0.28,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppTheme.textSecondary,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: SizedBox(
+          width: 3,
+          height: 18,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(
+                3,
+                (_) => Container(
+                  width: 3,
+                  height: 3,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.textSecondary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
