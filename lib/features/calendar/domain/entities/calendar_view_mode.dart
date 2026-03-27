@@ -23,6 +23,11 @@ double clampCalendarZoomLevel(double zoomLevel) {
 
 CalendarViewMode calendarViewModeForZoomLevel(double zoomLevel) {
   final clamped = clampCalendarZoomLevel(zoomLevel);
-  final index = clamped.floor().clamp(0, CalendarViewMode.values.length - 1);
+  final segmentWidth =
+      (CalendarViewMode.values.length - 1) / CalendarViewMode.values.length;
+  final index = ((clamped + 1e-9) / segmentWidth).floor().clamp(
+    0,
+    CalendarViewMode.values.length - 1,
+  );
   return CalendarViewMode.values[index];
 }

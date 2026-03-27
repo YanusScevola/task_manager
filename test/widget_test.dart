@@ -153,6 +153,17 @@ void main() {
     );
   });
 
+  test('zoom boundaries switch view mode at slider markers', () {
+    expect(calendarViewModeForZoomLevel(0.79), CalendarViewMode.hours);
+    expect(calendarViewModeForZoomLevel(0.8), CalendarViewMode.day);
+    expect(calendarViewModeForZoomLevel(1.59), CalendarViewMode.day);
+    expect(calendarViewModeForZoomLevel(1.6), CalendarViewMode.week);
+    expect(calendarViewModeForZoomLevel(2.39), CalendarViewMode.week);
+    expect(calendarViewModeForZoomLevel(2.4), CalendarViewMode.month);
+    expect(calendarViewModeForZoomLevel(3.19), CalendarViewMode.month);
+    expect(calendarViewModeForZoomLevel(3.2), CalendarViewMode.year);
+  });
+
   test('resize snap step matches month and year contracts', () {
     expect(
       resizeSnapStepForMode(CalendarViewMode.week),
