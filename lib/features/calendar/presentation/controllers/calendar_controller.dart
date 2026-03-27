@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:task_manager_app/features/calendar/data/preferences/calendar_preferences_store.dart';
 import 'package:task_manager_app/features/calendar/data/repositories/calendar_repository_impl.dart';
@@ -141,7 +140,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   final CalendarRepository _repository;
   final CalendarPreferencesStore _preferencesStore;
   Timer? _offsetPersistDebounce;
-  String? _lastZoomControllerLogSignature;
 
   Future<void> _hydrate() async {
     final saved = await _preferencesStore.load();
@@ -152,7 +150,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       currentPageIndex: initialCache.currentPageIndex,
       ready: true,
     );
-    _logZoomControllerState('hydrate');
     await _repository.seedDemoData();
   }
 
@@ -175,7 +172,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       pages: cache.pages,
       currentPageIndex: cache.currentPageIndex,
     );
-    _logZoomControllerState('set-view-mode');
     _persist();
   }
 
@@ -207,7 +203,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
         ),
       );
     }
-    _logZoomControllerState('set-zoom');
     _scheduleOffsetPersist();
   }
 
@@ -219,7 +214,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       pages: cache.pages,
       currentPageIndex: cache.currentPageIndex,
     );
-    _logZoomControllerState('go-to-today');
     _persist();
   }
 
@@ -239,7 +233,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       pages: cache.pages,
       currentPageIndex: cache.currentPageIndex,
     );
-    _logZoomControllerState('set-orientation');
     _persist();
   }
 
@@ -295,18 +288,14 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
     final mode = state.viewport.viewMode;
     var pagesChanged = false;
 
-    int addedBefore = 0;
     while (date.isBefore(pages.first.start)) {
       pages = [_previousPageFor(pages.first, mode), ...pages];
       pagesChanged = true;
-      addedBefore++;
     }
 
-    int addedAfter = 0;
     while (!date.isBefore(pages.last.end)) {
       pages = [...pages, _nextPageFor(pages.last, mode)];
       pagesChanged = true;
-      addedAfter++;
     }
 
     final targetPageIndex = _currentPageIndexForFocus(
@@ -327,13 +316,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
         currentPageIndex: bufferedState.currentPageIndex,
         focusDate: state.viewport.anchorDate,
         persistImmediately: false,
-      );
-      _logZoomControllerState(
-        'prefetch',
-        note:
-            'edge=${_formatLogDateTime(date)} '
-            'addedBefore=$addedBefore addedAfter=$addedAfter '
-            'buffered=${bufferedState.pagesChanged}',
       );
       _scheduleOffsetPersist();
     }
@@ -394,7 +376,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
       pages: pages,
       currentPageIndex: currentPageIndex,
     );
-    _logZoomControllerState(persistImmediately ? 'page-shift' : 'page-cache');
     if (persistImmediately) {
       _persist();
     }
@@ -494,52 +475,6 @@ class CalendarController extends StateNotifier<CalendarScreenState> {
   }) {
     return _indexOfPageContaining(pages, focusDate) ??
         fallbackIndex.clamp(0, pages.length - 1);
-  }
-
-  String _formatLogDateTime(DateTime value) {
-    final local = value.toLocal();
-    String two(int part) => part.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
-  }
-
-  String _formatLogDouble(double value, [int fractionDigits = 2]) {
-    return value.toStringAsFixed(fractionDigits);
-  }
-
-  void _logZoomControllerState(String action, {String? note}) {
-    if (!kDebugMode || state.pages.isEmpty) {
-      return;
-    }
-    final currentPage = state.pages[state.currentPageIndex];
-    final signature = [
-      action,
-      state.viewport.viewMode.name,
-      state.viewport.timelineOrientation.name,
-      state.viewport.anchorDate.toIso8601String(),
-      _formatLogDouble(state.viewport.zoomLevel, 3),
-      state.currentPageIndex,
-      state.pages.length,
-      _formatLogDouble(state.viewport.horizontalOffset, 1),
-      _formatLogDouble(state.viewport.verticalOffset, 1),
-      if (note != null) note,
-    ].join('|');
-    if (_lastZoomControllerLogSignature == signature) {
-      return;
-    }
-    _lastZoomControllerLogSignature = signature;
-    debugPrint(
-      '[timeline.controller.$action] '
-      'mode=${state.viewport.viewMode.name} '
-      'orientation=${state.viewport.timelineOrientation.name} '
-      'zoom=${_formatLogDouble(state.viewport.zoomLevel, 3)} '
-      'anchor=${_formatLogDateTime(state.viewport.anchorDate)} '
-      'pageIndex=${state.currentPageIndex}/${state.pages.length - 1} '
-      'page=${_formatLogDateTime(currentPage.start)} -> ${_formatLogDateTime(currentPage.end)} '
-      'hOffset=${_formatLogDouble(state.viewport.horizontalOffset, 1)} '
-      'vOffset=${_formatLogDouble(state.viewport.verticalOffset, 1)}'
-      '${note == null ? '' : ' $note'}',
-    );
   }
 
   @override

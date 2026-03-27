@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,11 +61,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   TaskDropCandidate? _activeCreatePreview;
   final Map<String, int> _resolvedLanesByInstance = {};
   List<PositionedOccurrence> _latestVisiblePositioned = const [];
-  double _latestHorizontalScale = 1;
-  double _latestLeadingInset = 0;
   double _timelineViewportWidth = 0;
-  String? _lastViewportDebugSignature;
-  String? _lastZoomDebugSignature;
 
   bool get _isVerticalTimeline =>
       ref.read(calendarControllerProvider).viewport.timelineOrientation ==
@@ -190,11 +185,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ? _bodyVerticalController.offset
               : null,
         );
-    _logViewportDebug(
-      phase: 'persist',
-      geometry: _latestGeometry,
-      focusDate: resolvedFocusDate,
-    );
   }
 
   DateTime? _currentViewportFocusDate() {
@@ -390,18 +380,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final currentHeaderOffset = _headerScrollController.hasClients
         ? _headerScrollController.offset
         : 0.0;
-    _logZoomDebug(
-      phase: 'before',
-      requestedZoomLevel: zoomLevel,
-      geometry: geometry,
-      viewportDimension: viewportDimension,
-      bodyOffset: currentBodyOffset,
-      headerOffset: currentHeaderOffset,
-      horizontalScale: metrics.scale,
-      timelineWidth: metrics.timelineWidth,
-      focusDate: centerDate,
-    );
-
     ref
         .read(calendarControllerProvider.notifier)
         .setZoomLevel(zoomLevel, focusDate: centerDate);
@@ -419,25 +397,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     // Update cached geometry immediately so the next slider tick uses the
     // same timeline model that is already applied in controller state.
     _latestGeometry = newGeometry;
-    _latestHorizontalScale = newScale;
-    _latestLeadingInset = newInsets.leading;
     final targetOffset =
         newInsets.leading +
         newGeometry.positionOf(centerDate) * newScale -
         viewportDimension / 2;
-    _logZoomDebug(
-      phase: 'after-controller',
-      requestedZoomLevel: newZoomLevel,
-      geometry: newGeometry,
-      viewportDimension: viewportDimension,
-      bodyOffset: currentBodyOffset,
-      headerOffset: currentHeaderOffset,
-      horizontalScale: newScale,
-      timelineWidth: newGeometry.width * newScale,
-      focusDate: centerDate,
-      targetOffset: targetOffset,
-    );
-
     final delta = targetOffset - currentBodyOffset;
     if (delta.abs() > 0.5) {
       _suppressScrollHandlers = true;
@@ -452,20 +415,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         _suppressScrollHandlers = false;
       }
       _persistViewportOffsets(focusDate: centerDate);
-      _logZoomDebug(
-        phase: 'after-correct',
-        requestedZoomLevel: newZoomLevel,
-        geometry: newGeometry,
-        viewportDimension: viewportDimension,
-        bodyOffset: timeAxisController.offset,
-        headerOffset: _headerScrollController.hasClients
-            ? _headerScrollController.offset
-            : 0.0,
-        horizontalScale: newScale,
-        timelineWidth: newGeometry.width * newScale,
-        focusDate: centerDate,
-        targetOffset: targetOffset,
-      );
     }
   }
 
@@ -711,8 +660,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         );
         final timelineWidth = geometry.width * horizontalScale;
         _latestGeometry = geometry;
-        _latestHorizontalScale = horizontalScale;
-        _latestLeadingInset = 0;
         _timelineViewportWidth = timelineViewportWidth;
 
         return Column(
@@ -1167,8 +1114,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             _verticalLaneInset * 2;
 
         _latestGeometry = geometry;
-        _latestHorizontalScale = verticalScale;
-        _latestLeadingInset = 0;
         _timelineViewportWidth = viewportHeight;
 
         return Row(
@@ -1567,12 +1512,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       final targetOffset =
           geometry.positionOf(focusDate) * horizontalScale -
           viewportDimension / 2;
-      _logViewportDebug(
-        phase: 'restore',
-        geometry: geometry,
-        focusDate: focusDate,
-        targetOffset: targetOffset,
-      );
       _jumpToOffsets(
         horizontalOffset: _isVerticalTimeline
             ? viewport.horizontalOffset
@@ -2200,138 +2139,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return scrollEnabled
         ? const ClampingScrollPhysics()
         : const NeverScrollableScrollPhysics();
-  }
-
-  String _formatLogDateTime(DateTime value) {
-    final local = value.toLocal();
-    String two(int part) => part.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
-  }
-
-  String _formatLogDouble(double value, [int fractionDigits = 2]) {
-    return value.toStringAsFixed(fractionDigits);
-  }
-
-  void _logZoomDebug({
-    required String phase,
-    required double requestedZoomLevel,
-    required TimelineGeometry geometry,
-    required double viewportDimension,
-    required double bodyOffset,
-    required double headerOffset,
-    required double horizontalScale,
-    required double timelineWidth,
-    required DateTime focusDate,
-    double? targetOffset,
-  }) {
-    if (!kDebugMode) {
-      return;
-    }
-    final viewport = ref.read(calendarControllerProvider).viewport;
-    final focusViewportDx =
-        geometry.positionOf(focusDate) * horizontalScale - bodyOffset;
-    final nowViewportDx =
-        (_now.isAfter(geometry.start) && _now.isBefore(geometry.end))
-        ? geometry.positionOf(_now) * horizontalScale - bodyOffset
-        : null;
-    final currentPage = geometry.currentPage;
-    final focusSignature = _formatLogDateTime(focusDate);
-    final anchorSignature = _formatLogDateTime(viewport.anchorDate);
-    final signature = [
-      phase,
-      geometry.mode.name,
-      _formatLogDouble(requestedZoomLevel, 3),
-      _formatLogDouble(viewportDimension, 1),
-      _formatLogDouble(bodyOffset, 1),
-      _formatLogDouble(headerOffset, 1),
-      _formatLogDouble(horizontalScale, 4),
-      _formatLogDouble(timelineWidth, 1),
-      focusSignature,
-      anchorSignature,
-      _formatLogDateTime(currentPage.start),
-      _formatLogDateTime(currentPage.end),
-      if (targetOffset != null) _formatLogDouble(targetOffset, 1),
-    ].join('|');
-    if (_lastZoomDebugSignature == signature) {
-      return;
-    }
-    _lastZoomDebugSignature = signature;
-    debugPrint(
-      '[timeline.zoom.$phase] '
-      'mode=${geometry.mode.name} '
-      'requested=${_formatLogDouble(requestedZoomLevel, 3)} '
-      'savedZoom=${_formatLogDouble(viewport.zoomLevel, 3)} '
-      'viewport=${_formatLogDouble(viewportDimension, 1)} '
-      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
-      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
-      'scale=${_formatLogDouble(horizontalScale, 4)} '
-      'timelineWidth=${_formatLogDouble(timelineWidth, 1)} '
-      'anchor=${_formatLogDateTime(viewport.anchorDate)} '
-      'focus=${_formatLogDateTime(focusDate)} '
-      'focusDx=${_formatLogDouble(focusViewportDx, 1)} '
-      '${nowViewportDx == null ? 'nowDx=out' : 'nowDx=${_formatLogDouble(nowViewportDx, 1)} '}'
-      'page=${_formatLogDateTime(currentPage.start)} -> ${_formatLogDateTime(currentPage.end)}'
-      '${targetOffset == null ? '' : ' targetOffset=${_formatLogDouble(targetOffset, 1)}'}',
-    );
-  }
-
-  void _logViewportDebug({
-    required String phase,
-    required TimelineGeometry? geometry,
-    required DateTime? focusDate,
-    double? targetOffset,
-  }) {
-    if (!kDebugMode ||
-        geometry == null ||
-        !_bodyHorizontalController.hasClients) {
-      return;
-    }
-    final viewport = ref.read(calendarControllerProvider).viewport;
-    final viewportDimension =
-        _bodyHorizontalController.position.viewportDimension;
-    final bodyOffset = _bodyHorizontalController.offset;
-    final headerOffset = _headerScrollController.hasClients
-        ? _headerScrollController.offset
-        : 0.0;
-    final effectiveFocusDate = focusDate ?? viewport.anchorDate;
-    final metrics = _resolveHorizontalMetrics(geometry);
-    final scale = metrics?.scale ?? _latestHorizontalScale;
-    final leading = metrics?.leading ?? _latestLeadingInset;
-    final focusDx =
-        leading + geometry.positionOf(effectiveFocusDate) * scale - bodyOffset;
-    final nowDx = (_now.isAfter(geometry.start) && _now.isBefore(geometry.end))
-        ? leading + geometry.positionOf(_now) * scale - bodyOffset
-        : null;
-    final focusSignature = _formatLogDateTime(effectiveFocusDate);
-    final anchorSignature = _formatLogDateTime(viewport.anchorDate);
-    final signature = [
-      phase,
-      geometry.mode.name,
-      anchorSignature,
-      focusSignature,
-      _formatLogDouble(bodyOffset, 0),
-      _formatLogDouble(viewportDimension, 0),
-      if (targetOffset != null) _formatLogDouble(targetOffset, 1),
-    ].join('|');
-    if (_lastViewportDebugSignature == signature) {
-      return;
-    }
-    _lastViewportDebugSignature = signature;
-    debugPrint(
-      '[timeline.viewport.$phase] '
-      'mode=${geometry.mode.name} '
-      'zoom=${_formatLogDouble(viewport.zoomLevel, 3)} '
-      'anchor=${_formatLogDateTime(viewport.anchorDate)} '
-      'focus=${_formatLogDateTime(effectiveFocusDate)} '
-      'viewport=${_formatLogDouble(viewportDimension, 1)} '
-      'bodyOffset=${_formatLogDouble(bodyOffset, 1)} '
-      'headerOffset=${_formatLogDouble(headerOffset, 1)} '
-      'focusDx=${_formatLogDouble(focusDx, 1)} '
-      '${nowDx == null ? 'nowDx=out' : 'nowDx=${_formatLogDouble(nowDx, 1)} '}'
-      '${targetOffset == null ? '' : 'targetOffset=${_formatLogDouble(targetOffset, 1)} '}'
-      'page=${_formatLogDateTime(geometry.currentPage.start)} -> ${_formatLogDateTime(geometry.currentPage.end)}',
-    );
   }
 
   int _laneForVerticalOffset({
