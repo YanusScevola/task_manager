@@ -23,7 +23,7 @@ class HeaderPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final primaryPaint = Paint()
       ..color = AppTheme.border
-      ..strokeWidth = 1;
+      ..strokeWidth = 2;
     final secondaryPaint = Paint()
       ..color = AppTheme.grid
       ..strokeWidth = 1;
@@ -31,13 +31,26 @@ class HeaderPainter extends CustomPainter {
 
     canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
 
+    final primaryDays = {
+      for (final s in geometry.primarySegments)
+        DateTime(s.start.year, s.start.month, s.start.day),
+    };
+
     for (final segment in geometry.secondarySegments) {
-      final dx = geometry.positionOf(segment.start) * horizontalScale;
-      canvas.drawLine(
-        Offset(dx, _headerPrimaryRowHeight),
-        Offset(dx, size.height),
-        secondaryPaint,
+      final segDay = DateTime(
+        segment.start.year,
+        segment.start.month,
+        segment.start.day,
       );
+      final isPrimaryDay = primaryDays.contains(segDay);
+      final dx = geometry.positionOf(segment.start) * horizontalScale;
+      if (!isPrimaryDay) {
+        canvas.drawLine(
+          Offset(dx, _headerPrimaryRowHeight),
+          Offset(dx, size.height),
+          secondaryPaint,
+        );
+      }
       secondaryText.text = TextSpan(
         text: segment.label,
         style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary),
@@ -261,7 +274,7 @@ class TimelineGridPainter extends CustomPainter {
 
     final primaryPaint = Paint()
       ..color = AppTheme.border
-      ..strokeWidth = 1;
+      ..strokeWidth = 2;
     final secondaryPaint = Paint()
       ..color = AppTheme.grid
       ..strokeWidth = 1;
@@ -280,7 +293,18 @@ class TimelineGridPainter extends CustomPainter {
       );
     }
 
+    final primaryDays = {
+      for (final s in geometry.primarySegments)
+        DateTime(s.start.year, s.start.month, s.start.day),
+    };
+
     for (final segment in geometry.secondarySegments) {
+      final segDay = DateTime(
+        segment.start.year,
+        segment.start.month,
+        segment.start.day,
+      );
+      if (primaryDays.contains(segDay)) continue;
       final dx = geometry.positionOf(segment.start) * horizontalScale;
       canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), secondaryPaint);
     }
@@ -317,7 +341,7 @@ class VerticalHeaderPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final primaryPaint = Paint()
       ..color = AppTheme.border
-      ..strokeWidth = 1;
+      ..strokeWidth = 2;
     final secondaryPaint = Paint()
       ..color = AppTheme.grid
       ..strokeWidth = 1;
@@ -325,7 +349,18 @@ class VerticalHeaderPainter extends CustomPainter {
 
     canvas.drawRect(Offset.zero & size, Paint()..color = AppTheme.panel);
 
+    final primaryDays = {
+      for (final s in geometry.primarySegments)
+        DateTime(s.start.year, s.start.month, s.start.day),
+    };
+
     for (final segment in geometry.secondarySegments) {
+      final segDay = DateTime(
+        segment.start.year,
+        segment.start.month,
+        segment.start.day,
+      );
+      if (primaryDays.contains(segDay)) continue;
       final dy = geometry.positionOf(segment.start) * verticalScale;
       canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
       textPainter.text = TextSpan(
@@ -399,7 +434,7 @@ class VerticalTimelineGridPainter extends CustomPainter {
 
     final primaryPaint = Paint()
       ..color = AppTheme.border
-      ..strokeWidth = 1;
+      ..strokeWidth = 2;
     final secondaryPaint = Paint()
       ..color = AppTheme.grid
       ..strokeWidth = 1;
@@ -418,7 +453,18 @@ class VerticalTimelineGridPainter extends CustomPainter {
       );
     }
 
+    final primaryDays = {
+      for (final s in geometry.primarySegments)
+        DateTime(s.start.year, s.start.month, s.start.day),
+    };
+
     for (final segment in geometry.secondarySegments) {
+      final segDay = DateTime(
+        segment.start.year,
+        segment.start.month,
+        segment.start.day,
+      );
+      if (primaryDays.contains(segDay)) continue;
       final dy = geometry.positionOf(segment.start) * verticalScale;
       canvas.drawLine(Offset(0, dy), Offset(size.width, dy), secondaryPaint);
     }
