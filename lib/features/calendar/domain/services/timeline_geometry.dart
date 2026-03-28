@@ -296,10 +296,9 @@ class TimelineGeometry {
             DateFormat('MMMM y'),
           ),
           secondarySegments: _monthDaySegments(start, end, const [
-            2,
-            9,
-            16,
-            23,
+            8,
+            15,
+            22,
           ]),
           pages: pages,
           currentPageIndex: currentPageIndex,
@@ -467,7 +466,9 @@ class TimelineGeometry {
     final segments = <HeaderSegment>[];
     var cursor = start;
     while (cursor.isBefore(end)) {
-      final next = cursor.add(step);
+      final next = step.inDays > 0
+          ? DateTime(cursor.year, cursor.month, cursor.day + step.inDays)
+          : cursor.add(step);
       segments.add(
         HeaderSegment(label: format.format(cursor), start: cursor, end: next),
       );
