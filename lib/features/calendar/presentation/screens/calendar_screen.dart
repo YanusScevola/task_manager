@@ -381,6 +381,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final currentHeaderOffset = _headerScrollController.hasClients
         ? _headerScrollController.offset
         : 0.0;
+    if (_isVerticalTimeline) {
+      debugPrint(
+        '[timeline.zoom.vertical] '
+        'phase=before '
+        'mode=${geometry.mode.name} '
+        'requested=${zoomLevel.toStringAsFixed(3)} '
+        'saved=${ref.read(calendarControllerProvider).viewport.zoomLevel.toStringAsFixed(3)} '
+        'center=${centerDate.toIso8601String()} '
+        'bodyOffset=${currentBodyOffset.toStringAsFixed(1)} '
+        'headerOffset=${currentHeaderOffset.toStringAsFixed(1)} '
+        'scale=${metrics.scale.toStringAsFixed(4)} '
+        'timelineWidth=${metrics.timelineWidth.toStringAsFixed(1)}',
+      );
+    }
     ref
         .read(calendarControllerProvider.notifier)
         .setZoomLevel(zoomLevel, focusDate: centerDate);
@@ -402,6 +416,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         newInsets.leading +
         newGeometry.positionOf(centerDate) * newScale -
         viewportDimension / 2;
+    if (_isVerticalTimeline) {
+      debugPrint(
+        '[timeline.zoom.vertical] '
+        'phase=after '
+        'mode=${newGeometry.mode.name} '
+        'requested=${zoomLevel.toStringAsFixed(3)} '
+        'saved=${newZoomLevel.toStringAsFixed(3)} '
+        'center=${centerDate.toIso8601String()} '
+        'targetOffset=${targetOffset.toStringAsFixed(1)} '
+        'scale=${newScale.toStringAsFixed(4)} '
+        'timelineWidth=${(newGeometry.width * newScale).toStringAsFixed(1)}',
+      );
+    }
     final delta = targetOffset - currentBodyOffset;
     if (delta.abs() > 0.5) {
       _suppressScrollHandlers = true;
@@ -2234,22 +2261,50 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<CalendarOccurrence> occurrences,
     TimelineGeometry geometry,
   ) {
+    final previousResolvedLanes = Map<String, int>.from(
+      _resolvedLanesByInstance,
+    );
+    final sortedOccurrences = [...occurrences]
+      ..sort((a, b) {
+        final byStart = a.start.compareTo(b.start);
+        if (byStart != 0) {
+          return byStart;
+        }
+        final byEnd = a.end.compareTo(b.end);
+        if (byEnd != 0) {
+          return byEnd;
+        }
+        final aPreferredLane =
+            a.task.laneIndex ?? _resolvedLanesByInstance[a.instanceId] ?? 0;
+        final bPreferredLane =
+            b.task.laneIndex ?? _resolvedLanesByInstance[b.instanceId] ?? 0;
+        final byPreferredLane = aPreferredLane.compareTo(bPreferredLane);
+        if (byPreferredLane != 0) {
+          return byPreferredLane;
+        }
+        return a.instanceId.compareTo(b.instanceId);
+      });
     final laneEnds = <DateTime>[];
     final positioned = <PositionedOccurrence>[];
     final lastIndexByLane = <int, int>{};
     final nextResolvedLanes = <String, int>{};
-    for (final occurrence in occurrences) {
+    for (final occurrence in sortedOccurrences) {
+      final preferredLaneFromTask = occurrence.task.laneIndex;
+      final preferredLaneFromCache =
+          _resolvedLanesByInstance[occurrence.instanceId];
+      final hasPreferredLane =
+          preferredLaneFromTask != null || preferredLaneFromCache != null;
       final preferredLane =
-          occurrence.task.laneIndex ??
-          _resolvedLanesByInstance[occurrence.instanceId] ??
-          0;
+          preferredLaneFromTask ?? preferredLaneFromCache ?? 0;
       var lane = math.max(0, preferredLane);
       while (laneEnds.length <= lane) {
         laneEnds.add(geometry.start);
       }
-      for (; lane < laneEnds.length; lane++) {
-        if (!occurrence.start.isBefore(laneEnds[lane])) {
-          break;
+      if (!hasPreferredLane) {
+        for (; lane < laneEnds.length; lane++) {
+          if (!occurrence.start.isBefore(laneEnds[lane])) {
+            break;
+          }
         }
       }
       if (lane == laneEnds.length) {
@@ -2282,9 +2337,31 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       );
       lastIndexByLane[lane] = positioned.length - 1;
     }
-    _resolvedLanesByInstance
-      ..clear()
-      ..addAll(nextResolvedLanes);
+    _resolvedLanesByInstance.addAll(nextResolvedLanes);
+    if (_isVerticalTimeline) {
+      final changed = <String>[];
+      for (final occurrence in sortedOccurrences) {
+        final previousLane = previousResolvedLanes[occurrence.instanceId];
+        final nextLane = nextResolvedLanes[occurrence.instanceId];
+        if (previousLane != null &&
+            nextLane != null &&
+            previousLane != nextLane) {
+          changed.add(
+            '${occurrence.instanceId}|${occurrence.task.title}|'
+            'start=${occurrence.start.toIso8601String()}|'
+            'lane:$previousLane->$nextLane',
+          );
+        }
+      }
+      if (changed.isNotEmpty) {
+        debugPrint(
+          '[timeline.layout.vertical] '
+          'mode=${geometry.mode.name} '
+          'changes=${changed.length} '
+          'items=${changed.take(10).join(' ; ')}',
+        );
+      }
+    }
     return positioned;
   }
 
